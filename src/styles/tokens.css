@@ -1,0 +1,79 @@
+/* Design tokens for Toán 11 · Vào học — Modern Math Notebook */
+:root {
+  --bg: #f8f9f6;
+  --surface: #ffffff;
+  --surface-muted: #f1f3ee;
+  --surface-elevated: #fcfcfa;
+  --border: #dce2d9;
+  --border-strong: #c4cec0;
+
+  --ink: #172a34;
+  --ink-muted: #4c606b;
+  --ink-subtle: #667983;
+
+  --accent: #14675d;
+  --accent-hover: #0f524a;
+  --accent-soft: #e6f2f0;
+  --accent-ink: #ffffff;
+
+  --graph: #3164c8;
+  --graph-soft: #ebf1fc;
+  --graph-secondary: #7b4bb7;
+
+  --warn: #c2571a;
+  --warn-soft: #fdf0e6;
+  --ok: #15803d;
+  --ok-soft: #e9f7ee;
+  --err: #b91c1c;
+  --err-soft: #fdecec;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(23, 42, 52, 0.05);
+  --shadow-md: 0 4px 16px rgba(23, 42, 52, 0.07);
+  --shadow-lg: 0 12px 32px rgba(23, 42, 52, 0.12);
+
+  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  --nav-h: 58px;
+}
+
+[data-theme='dark'] {
+  --bg: #10171b;
+  --surface: #162127;
+  --surface-muted: #1d2b33;
+  --surface-elevated: #1b2830;
+  --border: #2b3b45;
+  --border-strong: #3d515e;
+
+  --ink: #edf2f0;
+  --ink-muted: #a8b8c2;
+  --ink-subtle: #889aa5;
+
+  --accent: #2aa394;
+  --accent-hover: #35b8a8;
+  --accent-soft: #143330;
+  --accent-ink: #081c19;
+
+  --graph: #6ea0f7;
+  --graph-soft: #182945;
+  --graph-secondary: #c09af5;
+
+  --warn: #f08a3c;
+  --warn-soft: #362214;
+  --ok: #4ade80;
+  --ok-soft: #122e1e;
+  --err: #f87171;
+  --err-soft: #38181a;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 18px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.48);
+}
