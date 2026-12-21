@@ -120,7 +120,9 @@ export function parseBankHtmlLocally(html: string): BankRecord[] {
       reasoning: String(rec.r ?? ''),
       flag: flagged,
       autoOriginal: Boolean(rec.auto),
-      autoGradable: Boolean(rec.auto) && !flagged,
+      // BUG-22 FIX: Browser-imported records without independent audit evidence
+      // must ALWAYS remain needs_review, autoGradable: false, examEligible: false.
+      autoGradable: false,
       verificationStatus: 'needs_review',
       verificationMethod: 'local_browser_import',
       correctionNote: null,
@@ -128,7 +130,7 @@ export function parseBankHtmlLocally(html: string): BankRecord[] {
       duplicateGroupId: refKey ? `ref-${refKey}` : null,
       relatedIds: [],
       generatorHint: null,
-      examEligible: !flagged,
+      examEligible: false,
       isFocusEssay: g >= 19 && g <= 21,
     };
   });

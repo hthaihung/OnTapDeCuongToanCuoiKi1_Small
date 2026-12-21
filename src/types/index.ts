@@ -1,5 +1,5 @@
 import { AnswerSpec } from '../math/grading';
-import { BankQuestionProgress } from './bank';
+import { BankOrigin, BankPromptPart, BankQuestionProgress, VerificationStatus } from './bank';
 
 export type NavTab = 'hom-nay' | 'ngan-hang' | 'chuyen-de' | 'thi-thu' | 'so-loi';
 
@@ -217,6 +217,15 @@ export interface ExamQuestion {
   geometryScene?: 'scene_examA_21';
   geometryTemplateId?: GeometryTemplateId;
   meta?: Record<string, number | string | boolean>;
+  // Authentic source provenance & media fields (BUG-20, BUG-21)
+  sourceId?: string;
+  sourceName?: string;
+  sourceOrigin?: BankOrigin;
+  verificationStatus?: VerificationStatus;
+  promptParts?: BankPromptPart[];
+  mediaUrls?: string[];
+  correctedNotice?: string;
+  isUnscoredOriginal?: boolean;
 }
 
 export type ExamAnswerValue = string | Record<string, boolean>;

@@ -23,6 +23,7 @@ import {
 } from '../types/bank';
 import { ErrorTag, TopicId } from '../types';
 import { SafeBankContent } from '../components/SafeBankContent';
+import { canPenalizeBankRecord, isAutoGradableBankRecord } from '../math/bankEligibility';
 import { parseBankHtmlLocally } from '../utils/htmlBankParser';
 
 interface BankViewProps {
@@ -162,7 +163,7 @@ export const BankView: React.FC<BankViewProps> = ({
       ambiguous: records.filter((r) => r.verificationStatus === 'ambiguous').length,
       invalid: records.filter((r) => r.verificationStatus === 'invalid').length,
       needsReview: records.filter((r) => r.verificationStatus === 'needs_review').length,
-      autoGradable: records.filter((r) => r.autoGradable).length,
+      autoGradable: records.filter((r) => isAutoGradableBankRecord(r)).length,
       completed: records.filter((r) => {
         const st = bankProgress[r.id]?.status;
         return st === 'done' || st === 'mastered';
@@ -253,8 +254,8 @@ export const BankView: React.FC<BankViewProps> = ({
 
   const handlePickMcq = (rec: BankRecord, label: string) => {
     setPickedOption(label);
-    // Section 8: Only verified and corrected records may auto-grade or penalize progress
-    const isUnsafe = rec.verificationStatus !== 'verified' && rec.verificationStatus !== 'corrected';
+    // BUG-22: centralized eligibility & penalty check
+    const isUnsafe = !canPenalizeBankRecord(rec);
     const expected = rec.verifiedAnswer.trim().toUpperCase();
     const isExactLetter = /^[ABCD]$/.test(expected);
     const isCorrect = !isUnsafe && isExactLetter ? label === expected : undefined;
@@ -303,9 +304,7 @@ export const BankView: React.FC<BankViewProps> = ({
 
   const prog = activeRecord ? bankProgress[activeRecord.id] : undefined;
   const stBadge = activeRecord ? STATUS_BADGE[activeRecord.verificationStatus] : null;
-  const isFlaggedInvalid =
-    activeRecord &&
-    (activeRecord.verificationStatus !== 'verified' && activeRecord.verificationStatus !== 'corrected');
+  const isFlaggedInvalid = activeRecord ? !canPenalizeBankRecord(activeRecord) : false;
 
   return (
     <div className="stack-lg">

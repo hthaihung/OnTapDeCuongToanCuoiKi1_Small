@@ -74,6 +74,10 @@ export function gradeExamSession(session: ExamSession): {
   const details: Record<string, { correct: boolean; score: number; rightCount?: number; reason?: string }> = {};
 
   for (const q of session.questions) {
+    if (q.isUnscoredOriginal) {
+      details[q.id] = { correct: true, score: 0, reason: 'Câu đề gốc có lỗi / mơ hồ — không chấm trừ điểm.' };
+      continue;
+    }
     const ans = session.answers[q.id];
     if (q.part === 1) {
       const picked = q.choices?.find((c) => c.id === ans);

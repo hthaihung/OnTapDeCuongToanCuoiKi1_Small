@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock, Flag, RefreshCw, Send } from 'lucide-react';
 import { EXAM_A_QUESTIONS } from '../data/examA';
+import { buildAuthenticExam, buildBankMatrixExam } from '../math/bankExamAdapter';
 import { getQuestionCompletion, gradeExamSession } from '../math/examGrading';
 import { generateVariantExam } from '../math/generators';
+import { BankRecord } from '../types/bank';
 import { AppState, ExamAnswerValue, ExamHistoryItem, ExamQuestion, ExamSession, MistakeEntry } from '../types';
 import { ProvenanceBadge } from '../components/Badge';
 import { MathText } from '../components/MathText';
+import { SafeBankContent } from '../components/SafeBankContent';
 import { Geometry3DVisualizer } from '../components/visuals/Geometry3DVisualizer';
 
 interface ExamViewProps {
@@ -44,6 +47,8 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const [now, setNow] = useState(Date.now());
   const [reviewOnlyWrong, setReviewOnlyWrong] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [bankLoading, setBankLoading] = useState(false);
+  const [bankLoadError, setBankLoadError] = useState<string | null>(null);
 
   const isRunning = Boolean(session && session.submittedAt === null);
 
@@ -102,55 +107,101 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   const graded = useMemo(() => (session ? gradeExamSession(session) : null), [session]);
 
-  const startNew = (kind: ExamSession['sourceKind']) => {
+  const fetchShardRecords = async (shards: ('exam101' | 'exam102' | 'word' | 'pdf')[]): Promise<BankRecord[]> => {
+    const out: BankRecord[] = [];
+    for (const s of shards) {
+      const res = await fetch(`/bank-data/${s}.json`);
+      if (!res.ok) {
+        throw new Error(`Không tải được dữ liệu ngân hàng cục bộ (/bank-data/${s}.json).`);
+      }
+      const data = (await res.json()) as BankRecord[];
+      out.push(...data);
+    }
+    return out;
+  };
+
+  const startNew = async (kind: ExamSession['sourceKind']) => {
+    setBankLoadError(null);
     const startedAt = Date.now();
-    const baseVariant = generateVariantExam(startedAt);
-    let questions: ExamQuestion[] = baseVariant;
+    let questions: ExamQuestion[] = [];
     let title = 'Đề luyện mới đổi số (90 phút)';
     let durationMs = EXAM_DURATION_MS;
     let notice: string | undefined;
 
-    if (kind === 'examA') {
-      questions = EXAM_A_QUESTIONS;
-      title = 'Đề thử A (90 phút)';
-    } else if (kind === 'exam101') {
-      questions = baseVariant.map((q) => ({ ...q, id: `e101-${q.number}` }));
-      title = 'Đề 101 · Bản luyện tương đương đã rà lỗi (90 phút)';
-      notice = 'Lưu ý: Đề 101 gốc có Câu 21b sai giả thiết (S, G, M thẳng hàng nên không song song). Để không trừ điểm oan, phòng thi dùng câu 21 đã kiểm chứng; em có thể xem đề 101 gốc ở tab Ngân hàng đề gốc.';
-    } else if (kind === 'exam102') {
-      questions = baseVariant.map((q) => ({ ...q, id: `e102-${q.number}` }));
-      title = 'Đề 102 · Bản luyện tương đương đã kiểm chứng (90 phút)';
-      notice = 'Lưu ý: Câu 2 Đề 102 gốc hiểu theo quy ước chu kỳ dương nhỏ nhất (2π). Xem bản gốc Đề 102 tại tab Ngân hàng đề gốc.';
+    // BUG-20 & BUG-21 FIX: Load real audited bank records for exam101, exam102, and bank modes.
+    if (kind === 'exam101' || kind === 'exam102') {
+      setBankLoading(true);
+      try {
+        const records = await fetchShardRecords([kind]);
+        const built = buildAuthenticExam(records, kind);
+        if (!built.ok) {
+          setBankLoadError(built.message);
+          return;
+        }
+        questions = built.questions;
+        title = built.title;
+        notice = built.notice;
+      } catch (err) {
+        setBankLoadError(
+          `${err instanceof Error ? err.message : 'Không tải được dữ liệu đề gốc.'} Để làm Đề ${kind === 'exam101' ? '101' : '102'} thật, hãy chạy ứng dụng cục bộ có thư mục .local-bank (hoặc nạp nguồn HTML tại tab Ngân hàng). Ứng dụng KHÔNG tự thay bằng đề sinh ngẫu nhiên.`
+        );
+        return;
+      } finally {
+        setBankLoading(false);
+      }
     } else if (kind === 'bank') {
-      questions = EXAM_A_QUESTIONS.map((q, i) => (i % 2 === 0 ? q : baseVariant[i]));
-      title = 'Đề tổng hợp đủ điều kiện thi (90 phút)';
-      notice = 'Chỉ gồm các câu hỏi đã kiểm chứng / đủ điều kiện chấm điểm. Các câu đề gốc bị lỗi hoặc mơ hồ đã được loại khỏi đề tính điểm.';
-    } else if (kind === 'weakness') {
-      const sortedWeak = [...(['csc', 'gtln', 'lim_cont', 'geom', 'trig', 'csn'] as const)].sort((a, b) => {
-        const sa = state.topicStats[a];
-        const sb = state.topicStats[b];
-        const ra = sa.attempts ? sa.correct / sa.attempts : 0;
-        const rb = sb.attempts ? sb.correct / sb.attempts : 0;
-        return ra - rb;
-      });
-      const weakSet = new Set(sortedWeak.slice(0, 3));
-      const picked = baseVariant.filter((q) => weakSet.has(q.topicId) || q.part === 4);
-      questions = picked.length >= 6 ? picked : baseVariant.slice(0, 10);
-      title = `Đề tập trung điểm yếu (${sortedWeak.slice(0, 2).join(', ')})`;
-      durationMs = 45 * 60 * 1000;
-    } else if (kind === 'essay3') {
-      questions = baseVariant.filter((q) => q.part === 4);
-      title = 'Đề tự luận trọng tâm • 3 điểm (45 phút)';
-      durationMs = 45 * 60 * 1000;
-      notice = 'Tập trung hoàn toàn vào 3 câu giáo viên xác nhận: Câu 19 (GTLN/GTNN), Câu 20 (Liên tục tại điểm), Câu 21a/b (Song song 3D).';
-    } else if (kind === 'quick') {
-      questions = [
-        ...baseVariant.filter((q) => q.part === 1).slice(0, 4),
-        ...baseVariant.filter((q) => q.part === 3).slice(0, 2),
-        ...baseVariant.filter((q) => q.part === 4).slice(0, 1),
-      ];
-      title = 'Đề rút gọn luyện nhanh (30 phút)';
-      durationMs = 30 * 60 * 1000;
+      setBankLoading(true);
+      try {
+        const records = await fetchShardRecords(['word', 'pdf', 'exam101', 'exam102']);
+        const built = buildBankMatrixExam(records, startedAt);
+        if (!built.ok) {
+          setBankLoadError(built.message);
+          return;
+        }
+        questions = built.questions;
+        title = built.title;
+        notice = built.notice;
+      } catch (err) {
+        setBankLoadError(
+          `${err instanceof Error ? err.message : 'Không tải được dữ liệu ngân hàng đề gốc.'} Để sinh đề thật từ ngân hàng gốc, hãy chạy ứng dụng cục bộ có thư mục .local-bank. Ứng dụng KHÔNG tự thay bằng Đề A hoặc đề sinh ngẫu nhiên.`
+        );
+        return;
+      } finally {
+        setBankLoading(false);
+      }
+    } else {
+      const baseVariant = generateVariantExam(startedAt);
+      questions = baseVariant;
+      if (kind === 'examA') {
+        questions = EXAM_A_QUESTIONS;
+        title = 'Đề thử A (90 phút)';
+      } else if (kind === 'weakness') {
+        const sortedWeak = [...(['csc', 'gtln', 'lim_cont', 'geom', 'trig', 'csn'] as const)].sort((a, b) => {
+          const sa = state.topicStats[a];
+          const sb = state.topicStats[b];
+          const ra = sa.attempts ? sa.correct / sa.attempts : 0;
+          const rb = sb.attempts ? sb.correct / sb.attempts : 0;
+          return ra - rb;
+        });
+        const weakSet = new Set(sortedWeak.slice(0, 3));
+        const picked = baseVariant.filter((q) => weakSet.has(q.topicId) || q.part === 4);
+        questions = picked.length >= 6 ? picked : baseVariant.slice(0, 10);
+        title = `Đề tập trung điểm yếu (${sortedWeak.slice(0, 2).join(', ')})`;
+        durationMs = 45 * 60 * 1000;
+      } else if (kind === 'essay3') {
+        questions = baseVariant.filter((q) => q.part === 4);
+        title = 'Đề tự luận trọng tâm • 3 điểm (45 phút)';
+        durationMs = 45 * 60 * 1000;
+        notice = 'Tập trung hoàn toàn vào 3 câu giáo viên xác nhận: Câu 19 (GTLN/GTNN), Câu 20 (Liên tục tại điểm), Câu 21a/b (Song song 3D).';
+      } else if (kind === 'quick') {
+        questions = [
+          ...baseVariant.filter((q) => q.part === 1).slice(0, 4),
+          ...baseVariant.filter((q) => q.part === 3).slice(0, 2),
+          ...baseVariant.filter((q) => q.part === 4).slice(0, 1),
+        ];
+        title = 'Đề rút gọn luyện nhanh (30 phút)';
+        durationMs = 30 * 60 * 1000;
+      }
     }
 
     onStartExam({
@@ -184,6 +235,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
             Trong khi thi, toàn bộ gợi ý và đáp án được khóa hoàn toàn. Đề bài và thời gian còn lại được giữ nguyên nếu em tải lại trang. Sau khi nộp bài, phần chấm tự động (7 điểm) và phần tự đánh giá tự luận (3 điểm) sẽ được tách riêng rõ ràng.
           </p>
 
+          {bankLoadError && (
+            <div className="callout callout-warn text-sm" role="alert">
+              <strong>Không tải được đề gốc:</strong> {bankLoadError}
+            </div>
+          )}
+
           <div className="two-col" style={{ marginTop: '0.5rem' }}>
             <div className="panel-muted stack-sm">
               <strong>1. Đề thử A · Bản chuẩn 90 phút</strong>
@@ -200,24 +257,24 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </button>
             </div>
             <div className="panel-muted stack-sm">
-              <strong>3. Đề 101 · Bản đã rà lỗi (90 phút)</strong>
-              <p className="text-sm muted">Thay thế Câu 21b gốc bị lỗi thẳng hàng S, G, M bằng câu đã kiểm chứng.</p>
-              <button type="button" className="btn btn-secondary" onClick={() => startNew('exam101')}>
-                Làm đề 101 (tính điểm)
+              <strong>3. Đề 101 · Bản gốc đã kiểm chứng (90 phút)</strong>
+              <p className="text-sm muted">Nạp đúng exam101-q01..q21 (giữ nguyên thứ tự Q16/Q17; riêng Q21b dùng bản hiệu chỉnh v2).</p>
+              <button type="button" className="btn btn-secondary" disabled={bankLoading} onClick={() => startNew('exam101')}>
+                {bankLoading ? 'Đang tải...' : 'Làm đề 101 gốc'}
               </button>
             </div>
             <div className="panel-muted stack-sm">
-              <strong>4. Đề 102 · Bản đã kiểm chứng (90 phút)</strong>
-              <p className="text-sm muted">Theo đúng ma trận 21 câu và quy ước chu kỳ dương nhỏ nhất.</p>
-              <button type="button" className="btn btn-secondary" onClick={() => startNew('exam102')}>
-                Làm đề 102 (tính điểm)
+              <strong>4. Đề 102 · Bản gốc đã kiểm chứng (90 phút)</strong>
+              <p className="text-sm muted">Nạp đúng exam102-q01..q21 (giữ nguyên thứ tự Q16/Q17; làm rõ chu kỳ dương nhỏ nhất Q2).</p>
+              <button type="button" className="btn btn-secondary" disabled={bankLoading} onClick={() => startNew('exam102')}>
+                {bankLoading ? 'Đang tải...' : 'Làm đề 102 gốc'}
               </button>
             </div>
             <div className="panel-muted stack-sm">
               <strong>5. Đề từ ngân hàng gốc (đủ ĐK thi)</strong>
-              <p className="text-sm muted">Kết hợp câu chuẩn đã kiểm chứng, loại trừ câu đề gốc lỗi/mơ hồ.</p>
-              <button type="button" className="btn btn-secondary" onClick={() => startNew('bank')}>
-                Bắt đầu đề tổng hợp
+              <p className="text-sm muted">Chọn ngẫu nhiên có seed 21 câu thật từ 408 bản ghi verified/corrected, không trùng bài.</p>
+              <button type="button" className="btn btn-secondary" disabled={bankLoading} onClick={() => startNew('bank')}>
+                {bankLoading ? 'Đang tải...' : 'Sinh đề từ ngân hàng gốc'}
               </button>
             </div>
             <div className="panel-muted stack-sm">
@@ -469,6 +526,14 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     <span className="badge badge-suggested">
                       Phần {['I', 'II', 'III', 'IV'][q.part - 1]} · {String(q.maxScore).replace('.', ',')} điểm
                     </span>
+                    {q.sourceId && (
+                      <span className="badge badge-suggested" title={q.sourceName || q.sourceId}>
+                        Nguồn: {q.sourceId}
+                      </span>
+                    )}
+                    {q.isUnscoredOriginal && (
+                      <span className="badge badge-warn">Không tính điểm trừ</span>
+                    )}
                     {!submitted && completion === 'partial' && (
                       <span className="badge badge-warn">Đang làm dở</span>
                     )}
@@ -493,7 +558,21 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   )}
                 </div>
 
-                <div><MathText text={q.prompt} /></div>
+                {q.correctedNotice && (
+                  <div className="callout text-xs" role="note">
+                    {q.correctedNotice}
+                  </div>
+                )}
+
+                {q.mediaUrls?.length || q.promptParts?.some((p) => p.type === 'img') ? (
+                  <SafeBankContent
+                    promptParts={q.promptParts ?? []}
+                    mediaUrls={q.mediaUrls ?? []}
+                    altPrefix={q.sourceName || `Câu ${q.number}`}
+                  />
+                ) : (
+                  <div><MathText text={q.prompt} /></div>
+                )}
 
                 {(q.geometryTemplateId || q.geometryScene === 'scene_examA_21') && (
                   <Geometry3DVisualizer
