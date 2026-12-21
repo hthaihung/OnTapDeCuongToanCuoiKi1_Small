@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { DataModal } from './components/DataModal';
 import { FlashcardsModal } from './components/FlashcardsModal';
 import { TopNav } from './components/TopNav';
@@ -7,6 +7,8 @@ import { ErrorBookView } from './views/ErrorBookView';
 import { ExamView } from './views/ExamView';
 import { HomeView } from './views/HomeView';
 import { TopicsView } from './views/TopicsView';
+
+const BankView = lazy(() => import('./views/BankView'));
 
 export const App: React.FC = () => {
   const store = useAppStore();
@@ -38,7 +40,29 @@ export const App: React.FC = () => {
             onCompleteWarmup={store.completeWarmup}
             onOpenTopic={store.openTopic}
             onStartExamTab={() => store.setTab('thi-thu')}
+            onOpenBankTab={() => store.setTab('ngan-hang')}
+            onOpenErrorTab={() => store.setTab('so-loi')}
+            onAddStudyMinutes={store.addStudyMinutes}
           />
+        )}
+
+        {state.lastVisited.tab === 'ngan-hang' && (
+          <Suspense
+            fallback={
+              <section className="card">
+                <p className="muted">Đang mở Ngân hàng đề gốc...</p>
+              </section>
+            }
+          >
+            <BankView
+              bankProgress={state.bankProgress}
+              lastBankQuestionId={state.lastBankQuestionId}
+              onRecordAttempt={store.recordBankAttempt}
+              onToggleBookmark={store.toggleBankBookmark}
+              onSetLastId={store.setLastBankQuestionId}
+              onOpenTopic={store.openTopic}
+            />
+          </Suspense>
         )}
 
         {state.lastVisited.tab === 'chuyen-de' && (
@@ -48,6 +72,7 @@ export const App: React.FC = () => {
             onToggleFocus={store.toggleFocusMode}
             onMarkDrillDone={store.markDrillCompleted}
             onPracticeAttempt={store.recordPracticeAttempt}
+            onSetGuidedStep={store.setGuidedStep}
           />
         )}
 
@@ -69,6 +94,7 @@ export const App: React.FC = () => {
           <ErrorBookView
             state={state}
             onResolveError={store.resolveError}
+            onUpdateErrorTag={store.updateErrorTag}
             onToggleSchedule480={store.toggleSchedule480}
             onToggleSchedule240={store.toggleSchedule240}
             onOpenTopic={store.openTopic}

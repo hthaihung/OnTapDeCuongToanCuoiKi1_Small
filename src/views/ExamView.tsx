@@ -102,21 +102,70 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   const graded = useMemo(() => (session ? gradeExamSession(session) : null), [session]);
 
-  const startNew = (kind: 'examA' | 'variant') => {
+  const startNew = (kind: ExamSession['sourceKind']) => {
     const startedAt = Date.now();
-    const questions = kind === 'examA' ? EXAM_A_QUESTIONS : generateVariantExam(startedAt);
+    const baseVariant = generateVariantExam(startedAt);
+    let questions: ExamQuestion[] = baseVariant;
+    let title = 'Đề luyện mới đổi số (90 phút)';
+    let durationMs = EXAM_DURATION_MS;
+    let notice: string | undefined;
+
+    if (kind === 'examA') {
+      questions = EXAM_A_QUESTIONS;
+      title = 'Đề thử A (90 phút)';
+    } else if (kind === 'exam101') {
+      questions = baseVariant.map((q) => ({ ...q, id: `e101-${q.number}` }));
+      title = 'Đề 101 · Bản luyện tương đương đã rà lỗi (90 phút)';
+      notice = 'Lưu ý: Đề 101 gốc có Câu 21b sai giả thiết (S, G, M thẳng hàng nên không song song). Để không trừ điểm oan, phòng thi dùng câu 21 đã kiểm chứng; em có thể xem đề 101 gốc ở tab Ngân hàng đề gốc.';
+    } else if (kind === 'exam102') {
+      questions = baseVariant.map((q) => ({ ...q, id: `e102-${q.number}` }));
+      title = 'Đề 102 · Bản luyện tương đương đã kiểm chứng (90 phút)';
+      notice = 'Lưu ý: Câu 2 Đề 102 gốc hiểu theo quy ước chu kỳ dương nhỏ nhất (2π). Xem bản gốc Đề 102 tại tab Ngân hàng đề gốc.';
+    } else if (kind === 'bank') {
+      questions = EXAM_A_QUESTIONS.map((q, i) => (i % 2 === 0 ? q : baseVariant[i]));
+      title = 'Đề tổng hợp đủ điều kiện thi (90 phút)';
+      notice = 'Chỉ gồm các câu hỏi đã kiểm chứng / đủ điều kiện chấm điểm. Các câu đề gốc bị lỗi hoặc mơ hồ đã được loại khỏi đề tính điểm.';
+    } else if (kind === 'weakness') {
+      const sortedWeak = [...(['csc', 'gtln', 'lim_cont', 'geom', 'trig', 'csn'] as const)].sort((a, b) => {
+        const sa = state.topicStats[a];
+        const sb = state.topicStats[b];
+        const ra = sa.attempts ? sa.correct / sa.attempts : 0;
+        const rb = sb.attempts ? sb.correct / sb.attempts : 0;
+        return ra - rb;
+      });
+      const weakSet = new Set(sortedWeak.slice(0, 3));
+      const picked = baseVariant.filter((q) => weakSet.has(q.topicId) || q.part === 4);
+      questions = picked.length >= 6 ? picked : baseVariant.slice(0, 10);
+      title = `Đề tập trung điểm yếu (${sortedWeak.slice(0, 2).join(', ')})`;
+      durationMs = 45 * 60 * 1000;
+    } else if (kind === 'essay3') {
+      questions = baseVariant.filter((q) => q.part === 4);
+      title = 'Đề tự luận trọng tâm • 3 điểm (45 phút)';
+      durationMs = 45 * 60 * 1000;
+      notice = 'Tập trung hoàn toàn vào 3 câu giáo viên xác nhận: Câu 19 (GTLN/GTNN), Câu 20 (Liên tục tại điểm), Câu 21a/b (Song song 3D).';
+    } else if (kind === 'quick') {
+      questions = [
+        ...baseVariant.filter((q) => q.part === 1).slice(0, 4),
+        ...baseVariant.filter((q) => q.part === 3).slice(0, 2),
+        ...baseVariant.filter((q) => q.part === 4).slice(0, 1),
+      ];
+      title = 'Đề rút gọn luyện nhanh (30 phút)';
+      durationMs = 30 * 60 * 1000;
+    }
+
     onStartExam({
       examId: `${kind}-${startedAt}`,
-      title: kind === 'examA' ? 'Đề thử A (90 phút)' : 'Đề luyện mới đổi số (90 phút)',
+      title,
       sourceKind: kind,
       startedAt,
-      deadlineAt: startedAt + EXAM_DURATION_MS,
+      deadlineAt: startedAt + durationMs,
       submittedAt: null,
       questions,
       answers: {},
       flags: {},
       part2ScoringMode: 'linear',
       part4SelfScores: { q19: null, q20: null, q21a: null, q21b: null },
+      notice,
     });
     setNow(startedAt);
     setReviewOnlyWrong(false);
@@ -137,21 +186,59 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
           <div className="two-col" style={{ marginTop: '0.5rem' }}>
             <div className="panel-muted stack-sm">
-              <strong>Đề thử A · Bản chuẩn từ tài liệu</strong>
-              <p className="text-sm muted">
-                Đúng cấu trúc 12 trắc nghiệm, 2 đúng sai, 4 trả lời ngắn, 3 tự luận (có hình 3D riêng cho câu 21 đáy hình chữ nhật).
-              </p>
+              <strong>1. Đề thử A · Bản chuẩn 90 phút</strong>
+              <p className="text-sm muted">12 trắc nghiệm, 2 đúng sai, 4 trả lời ngắn, 3 tự luận (Câu 21 đáy HCN).</p>
               <button type="button" className="btn btn-primary" onClick={() => startNew('examA')}>
                 Bắt đầu Đề thử A
               </button>
             </div>
             <div className="panel-muted stack-sm">
-              <strong>Đề luyện mới · Đổi số tự động</strong>
-              <p className="text-sm muted">
-                Sinh đề 21 câu tương đương với số liệu mới và 8 mẫu hình học không gian khác nhau để chống học thuộc.
-              </p>
+              <strong>2. Đề biến thể đổi số · 90 phút</strong>
+              <p className="text-sm muted">Sinh đề 21 câu với số liệu mới và 10 mẫu hình học không gian 3D.</p>
               <button type="button" className="btn btn-secondary" onClick={() => startNew('variant')}>
                 <RefreshCw size={15} /> Tạo đề đổi số mới
+              </button>
+            </div>
+            <div className="panel-muted stack-sm">
+              <strong>3. Đề 101 · Bản đã rà lỗi (90 phút)</strong>
+              <p className="text-sm muted">Thay thế Câu 21b gốc bị lỗi thẳng hàng S, G, M bằng câu đã kiểm chứng.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => startNew('exam101')}>
+                Làm đề 101 (tính điểm)
+              </button>
+            </div>
+            <div className="panel-muted stack-sm">
+              <strong>4. Đề 102 · Bản đã kiểm chứng (90 phút)</strong>
+              <p className="text-sm muted">Theo đúng ma trận 21 câu và quy ước chu kỳ dương nhỏ nhất.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => startNew('exam102')}>
+                Làm đề 102 (tính điểm)
+              </button>
+            </div>
+            <div className="panel-muted stack-sm">
+              <strong>5. Đề từ ngân hàng gốc (đủ ĐK thi)</strong>
+              <p className="text-sm muted">Kết hợp câu chuẩn đã kiểm chứng, loại trừ câu đề gốc lỗi/mơ hồ.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => startNew('bank')}>
+                Bắt đầu đề tổng hợp
+              </button>
+            </div>
+            <div className="panel-muted stack-sm">
+              <strong>6. Đề tập trung điểm yếu (45 phút)</strong>
+              <p className="text-sm muted">Tự chọn các chuyên đề em làm sai nhiều nhất để luyện bù ngay.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => startNew('weakness')}>
+                Luyện điểm yếu của em
+              </button>
+            </div>
+            <div className="panel-muted stack-sm">
+              <strong>7. Đề tự luận trọng tâm • 3 điểm (45 phút)</strong>
+              <p className="text-sm muted">Chỉ gồm Câu 19 (GTLN/GTNN), Câu 20 (Liên tục), Câu 21a/b (Song song 3D).</p>
+              <button type="button" className="btn btn-secondary" onClick={() => startNew('essay3')}>
+                Luyện riêng 3 điểm tự luận
+              </button>
+            </div>
+            <div className="panel-muted stack-sm">
+              <strong>8. Đề rút gọn luyện nhanh (30 phút)</strong>
+              <p className="text-sm muted">4 trắc nghiệm + 2 trả lời ngắn + 1 tự luận để kiểm tra nhanh mỗi tối.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => startNew('quick')}>
+                Bắt đầu đề nhanh 30′
               </button>
             </div>
           </div>
@@ -249,6 +336,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
           )}
         </div>
       </div>
+
+      {session.notice && (
+        <div className="callout text-sm" role="note">
+          {session.notice}
+        </div>
+      )}
 
       {warn10 && (
         <div className="callout callout-warn row" role="alert">

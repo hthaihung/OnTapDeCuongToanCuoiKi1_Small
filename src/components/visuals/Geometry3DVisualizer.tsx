@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, ZoomIn, ZoomOut, Eye, EyeOff } from 'lucide-react';
 import { GeometryTemplateId } from '../../types';
 import {
   Camera3D,
@@ -48,11 +48,14 @@ export const Geometry3DVisualizer: React.FC<Geometry3DVisualizerProps> = ({
 
   const [yaw, setYaw] = useState(scene.defaultYaw);
   const [pitch, setPitch] = useState(scene.defaultPitch);
+  const [zoom, setZoom] = useState(1);
+  const [showAux, setShowAux] = useState(!examMode);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
 
   const resetView = () => {
     setYaw(scene.defaultYaw);
     setPitch(scene.defaultPitch);
+    setZoom(1);
   };
 
   const W = 420;
@@ -60,7 +63,7 @@ export const Geometry3DVisualizer: React.FC<Geometry3DVisualizerProps> = ({
   const cam: Camera3D = {
     yaw,
     pitch,
-    scale: scene.scale * 0.84,
+    scale: scene.scale * 0.84 * zoom,
     cx: W / 2,
     cy: H / 2 + 16,
     center: scene.center,
@@ -73,7 +76,7 @@ export const Geometry3DVisualizer: React.FC<Geometry3DVisualizerProps> = ({
     }
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene, yaw, pitch]);
+  }, [scene, yaw, pitch, zoom]);
 
   const centroid2 = useMemo(() => {
     const vals = Object.values(proj);
@@ -115,9 +118,22 @@ export const Geometry3DVisualizer: React.FC<Geometry3DVisualizerProps> = ({
           <strong className="text-sm">{scene.title}</strong>
           <p className="text-xs muted">{scene.subtitle}</p>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={resetView}>
-          <RotateCcw size={14} /> Khôi phục góc nhìn
-        </button>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))))} aria-label="Thu nhỏ hình 3D" title="Thu nhỏ">
+            <ZoomOut size={14} />
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setZoom((z) => Math.min(1.65, Number((z + 0.15).toFixed(2))))} aria-label="Phóng to hình 3D" title="Phóng to">
+            <ZoomIn size={14} />
+          </button>
+          {!examMode && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowAux((v) => !v)} title="Ẩn hoặc hiện đường phụ">
+              {showAux ? <Eye size={14} /> : <EyeOff size={14} />} Đường phụ
+            </button>
+          )}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={resetView}>
+            <RotateCcw size={14} /> Khôi phục góc nhìn
+          </button>
+        </div>
       </div>
 
       {allowSceneSwitch && (
@@ -171,7 +187,7 @@ export const Geometry3DVisualizer: React.FC<Geometry3DVisualizerProps> = ({
           })}
 
           {/* Edges */}
-          {scene.edges.map((e, i) => {
+          {scene.edges.filter((e) => showAux || (e.group !== 'aux' && e.group !== 'diag')).map((e, i) => {
             const p1 = proj[e.from];
             const p2 = proj[e.to];
             const isHighlight = e.group === 'pairA' || e.group === 'pairB' || e.group === 'danger';

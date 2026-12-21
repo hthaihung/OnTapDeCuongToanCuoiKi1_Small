@@ -27,14 +27,18 @@ export function clampSelfScore(key: 'q19' | 'q20' | 'q21a' | 'q21b', value: numb
   return Number(clamped.toFixed(2));
 }
 
-export function computeSelfScoreSummary(scores: ExamSession['part4SelfScores']): {
+export function computeSelfScoreSummary(
+  scores: ExamSession['part4SelfScores'],
+  requiredKeys: ('q19' | 'q20' | 'q21a' | 'q21b')[] = ['q19', 'q20', 'q21a', 'q21b']
+): {
   selfScore: number | null;
   allEssaysGraded: boolean;
   gradedCount: number;
 } {
-  const vals = [scores.q19, scores.q20, scores.q21a, scores.q21b];
+  const keys = requiredKeys.length > 0 ? requiredKeys : (['q19', 'q20', 'q21a', 'q21b'] as const);
+  const vals = keys.map((k) => scores[k]);
   const gradedCount = vals.filter((v) => v !== null).length;
-  const allEssaysGraded = gradedCount === 4;
+  const allEssaysGraded = gradedCount === keys.length;
   if (gradedCount === 0) return { selfScore: null, allEssaysGraded: false, gradedCount: 0 };
   const sum = vals.reduce<number>((acc, v) => acc + (v ?? 0), 0);
   return {
@@ -99,8 +103,14 @@ export function gradeExamSession(session: ExamSession): {
     }
   }
 
+  const requiredKeys: ('q19' | 'q20' | 'q21a' | 'q21b')[] = [];
+  if (session.questions.some((q) => q.number === '19')) requiredKeys.push('q19');
+  if (session.questions.some((q) => q.number === '20')) requiredKeys.push('q20');
+  if (session.questions.some((q) => q.number === '21')) {
+    requiredKeys.push('q21a', 'q21b');
+  }
   const autoScore = Number(Math.max(0, Math.min(7, total)).toFixed(2));
-  const { selfScore, allEssaysGraded } = computeSelfScoreSummary(session.part4SelfScores);
+  const { selfScore, allEssaysGraded } = computeSelfScoreSummary(session.part4SelfScores, requiredKeys);
   const totalScore = selfScore === null ? null : Number(Math.max(0, Math.min(10, autoScore + selfScore)).toFixed(2));
 
   return {

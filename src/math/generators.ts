@@ -316,9 +316,125 @@ export function generateCscQuestion(
 // ---------- 2. GTLN, GTNN LƯỢNG GIÁC ----------
 export function generateGtlnQuestion(
   rng: Rng = Math.random,
-  mode?: 'linear' | 'sq' | 'mix' | 'narrow'
+  mode?: 'linear' | 'sq' | 'mix' | 'narrow' | 'double_angle' | 'quad_sin'
 ): PracticeQuestion {
-  const chosen = mode ?? pick(rng, ['linear', 'linear', 'linear', 'sq', 'mix', 'narrow'] as const);
+  const chosen = mode ?? pick(rng, ['linear', 'linear', 'sq', 'mix', 'double_angle', 'quad_sin', 'narrow'] as const);
+
+  if (chosen === 'double_angle') {
+    const k = pick(rng, [-4, -3, -2, 2, 3, 4]);
+    const d = randInt(rng, -3, 5);
+    // y = 2k sin x cos x + d = k sin(2x) + d
+    const a2 = 2 * k;
+    const mn = d - Math.abs(k);
+    const mx = d + Math.abs(k);
+    const maxSin = k > 0 ? 1 : -1;
+    const minSin = k > 0 ? -1 : 1;
+    const maxAt = maxSin === 1 ? 'x = \\frac{\\pi}{4} + k\\pi' : 'x = -\\frac{\\pi}{4} + k\\pi';
+    const minAt = minSin === 1 ? 'x = \\frac{\\pi}{4} + k\\pi' : 'x = -\\frac{\\pi}{4} + k\\pi';
+    const dStr = d === 0 ? '' : ` ${fmtSignedConst(d)}`;
+    return {
+      id: `gtln-dbl-${k}-${d}`,
+      variantHash: `gtln-dbl:${k}:${d}`,
+      groupId: 'gtln-double',
+      topicId: 'gtln',
+      questionNumber: '19',
+      kind: 'pair',
+      provenance: 'Bài tự biên soạn',
+      prompt: `Tìm GTNN và GTLN của $y = ${a2}\\sin x\\cos x${dStr}$ trên $\\mathbb{R}$. (Nhập theo thứ tự GTNN, GTLN)`,
+      expectedPair: [`${mn}`, `${mx}`],
+      pairLabels: ['min y =', 'max y ='],
+      answerSpec: {
+        type: 'ordered_pair',
+        first: { type: 'exact_integer', value: mn },
+        second: { type: 'exact_integer', value: mx },
+      },
+      meta: { mode: 'double_angle', k, d, mn, mx },
+      hints: [
+        'Dùng công thức nhân đôi $\\sin 2x = 2\\sin x\\cos x$.',
+        `Viết lại $y = ${k}\\sin 2x${dStr}$, rồi áp dụng $-1 \\le \\sin 2x \\le 1$.`,
+        `Chú ý dấu của $${k}$ để xác định khi nào đạt $\\max$ và $\\min$.`,
+      ],
+      solutionSteps: [
+        'Tập xác định: $D = \\mathbb{R}$.',
+        `Áp dụng $\\sin 2x = 2\\sin x\\cos x$, ta có $y = ${k}\\sin 2x${dStr}$.`,
+        `Vì $-1 \\le \\sin 2x \\le 1$ nên $${mn} \\le y \\le ${mx}$.`,
+        `$\\max y = ${mx}$ khi $\\sin 2x = ${maxSin} \\iff ${maxAt}$ ($k \\in \\mathbb{Z}$).`,
+        `$\\min y = ${mn}$ khi $\\sin 2x = ${minSin} \\iff ${minAt}$ ($k \\in \\mathbb{Z}$).`,
+      ],
+      commonPitfall: 'Quên chia đôi hệ số khi gom $2\\sin x\\cos x = \\sin 2x$ (nhầm biên độ thành $|2k|$).',
+      rubricSteps: [
+        'Dùng đúng $\\sin 2x = 2\\sin x\\cos x$ đưa về $y = k\\sin 2x + d$',
+        'Đánh giá đúng bất đẳng thức trên $\\mathbb{R}$',
+        'Kết luận GTLN và tìm đúng họ nghiệm $x$ ($k \\in \\mathbb{Z}$)',
+        'Kết luận GTNN và tìm đúng họ nghiệm $x$ ($k \\in \\mathbb{Z}$)',
+      ],
+      diagnosticFn: (raw) => {
+        const pair = Array.isArray(raw) ? parseIndependentPair(raw[0], raw[1]) : parsePairAnswer(String(raw));
+        if (!pair) return null;
+        if (pair[1] === d + Math.abs(a2)) {
+          return { tag: 'sai tỉ lệ', message: `Em quên gom số 2 vào công thức $\\sin 2x = 2\\sin x\\cos x$. Biên độ đúng là $|${k}|$.` };
+        }
+        return { tag: 'nhầm dấu', message: 'Kiểm tra lại $d - |k|$ và $d + |k|$.' };
+      },
+    };
+  }
+
+  if (chosen === 'quad_sin') {
+    // y = (t - t0)^2 + c with t = sin x in [-1, 1], t0 in {0, 1, -1} or simple integer vertex
+    const a = pick(rng, [1, -1]);
+    const t0 = pick(rng, [-1, 0, 1]);
+    const c = randInt(rng, -3, 4);
+    // y = a*t^2 - 2*a*t0*t + (a*t0^2 + c)
+    const bCoef = -2 * a * t0;
+    const cCoef = a * t0 * t0 + c;
+    const vals = [-1, 0, 1].map((t) => a * t * t + bCoef * t + cCoef);
+    const mn = Math.min(...vals);
+    const mx = Math.max(...vals);
+    const fn = pick(rng, ['sin', 'cos'] as const);
+    const bStr = bCoef === 0 ? '' : bCoef > 0 ? `+ ${bCoef === 1 ? '' : bCoef}\\${fn} x` : `- ${Math.abs(bCoef) === 1 ? '' : Math.abs(bCoef)}\\${fn} x`;
+    const cStr = cCoef === 0 ? '' : ` ${fmtSignedConst(cCoef)}`;
+    const aStr = a === 1 ? '' : '-';
+    const tMax = [-1, 0, 1].find((t) => a * t * t + bCoef * t + cCoef === mx)!;
+    const tMin = [-1, 0, 1].find((t) => a * t * t + bCoef * t + cCoef === mn)!;
+    return {
+      id: `gtln-qsin-${fn}-${a}-${t0}-${c}`,
+      variantHash: `gtln-qsin:${fn}:${a}:${t0}:${c}`,
+      groupId: 'gtln-quad',
+      topicId: 'gtln',
+      questionNumber: '19',
+      kind: 'pair',
+      provenance: 'Bài tự biên soạn',
+      prompt: `Tìm GTNN và GTLN của $y = ${aStr}\\${fn}^2 x ${bStr}${cStr}$ trên $\\mathbb{R}$. (Nhập theo thứ tự GTNN, GTLN)`,
+      expectedPair: [`${mn}`, `${mx}`],
+      pairLabels: ['min y =', 'max y ='],
+      answerSpec: {
+        type: 'ordered_pair',
+        first: { type: 'exact_integer', value: mn },
+        second: { type: 'exact_integer', value: mx },
+      },
+      meta: { mode: 'quad_sin', fn, a, t0, c, bCoef, cCoef, mn, mx },
+      hints: [
+        `Đặt $t = \\${fn} x$ với điều kiện $-1 \\le t \\le 1$.`,
+        `Đưa về hằng đẳng thức: $y = ${aStr}(t ${t0 === 0 ? '' : t0 > 0 ? `- ${t0}` : `+ ${Math.abs(t0)}`})^2${c === 0 ? '' : ` ${fmtSignedConst(c)}`}$.`,
+        'Tính giá trị tại $t = -1$, $t = 1$ và đỉnh $t_0$ (nếu $t_0 \\in [-1; 1]$) để so sánh.',
+      ],
+      solutionSteps: [
+        `Tập xác định: $D = \\mathbb{R}$. Đặt $t = \\${fn} x \\in [-1; 1]$.`,
+        `Biểu thức trở thành $y = ${aStr}t^2 ${bCoef === 0 ? '' : bCoef > 0 ? `+ ${bCoef}t` : `- ${Math.abs(bCoef)}t`}${cCoef === 0 ? '' : ` ${fmtSignedConst(cCoef)}`} = ${aStr}(t ${t0 === 0 ? '' : t0 > 0 ? `- ${t0}` : `+ ${Math.abs(t0)}`})^2${c === 0 ? '' : ` ${fmtSignedConst(c)}`}$.`,
+        `Khảo sát trên $[-1; 1]$: tại $t=-1, 0, 1$ có giá trị lần lượt là $${vals.join(', ')}$.`,
+        `$\\max y = ${mx}$ đạt khi $\\${fn} x = ${tMax}$ ($k \\in \\mathbb{Z}$).`,
+        `$\\min y = ${mn}$ đạt khi $\\${fn} x = ${tMin}$ ($k \\in \\mathbb{Z}$).`,
+      ],
+      commonPitfall: 'Quên điều kiện $t \\in [-1; 1]$ sau khi đặt ẩn phụ $t = \\sin x$ hoặc $\\cos x$.',
+      rubricSteps: [
+        'Đặt $t = \\sin x$ (hoặc $\\cos x$) và nêu rõ điều kiện $-1 \\le t \\le 1$',
+        'Hoàn thành bình phương hoặc lập bảng biến thiên trên $[-1; 1]$',
+        'Kết luận đúng $\\max y$ và chỉ ra $x$ đạt ($k \\in \\mathbb{Z}$)',
+        'Kết luận đúng $\\min y$ và chỉ ra $x$ đạt ($k \\in \\mathbb{Z}$)',
+      ],
+      diagnosticFn: () => ({ tag: 'Sai biến đổi', message: 'Thử đặt $t = \\sin x$ hoặc $\\cos x$ rồi kiểm tra giá trị tại $t = -1, 0, 1$.' }),
+    };
+  }
 
   if (chosen === 'sq') {
     const a = pick(rng, [-6, -5, -4, -3, 2, 3, 4, 6]);

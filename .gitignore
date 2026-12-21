@@ -5,3 +5,7 @@ dist/
 .env
 .env.*
 *.tsbuildinfo
+source-materials/
+.local-bank/
+public/bank-data/
+public/bank-media/

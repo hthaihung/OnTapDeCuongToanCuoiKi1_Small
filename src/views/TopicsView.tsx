@@ -3,7 +3,8 @@ import { CheckCircle2, Eye, EyeOff, Maximize2, Minimize2 } from 'lucide-react';
 import { LESSONS } from '../data/lessons';
 import { generateTopicQuestion } from '../math/generators';
 import { gradeAnswer } from '../math/grading';
-import { AppState, ErrorTag, FixedDrill, PracticeQuestion, TopicId } from '../types';
+import { GEOMETRY_TEMPLATES } from '../math/geometryTemplates';
+import { GeometryTemplateId, AppState, ErrorTag, FixedDrill, PracticeQuestion, TopicId } from '../types';
 import { ProvenanceBadge } from '../components/Badge';
 import { MathText } from '../components/MathText';
 import { PracticeCard } from '../components/PracticeCard';
@@ -31,7 +32,21 @@ interface TopicsViewProps {
     errorTag?: ErrorTag;
     diagnostic?: string;
   }) => void;
+  onSetGuidedStep: (topicId: string, step: number) => void;
 }
+
+const TEN_STEPS = [
+  { step: 1, title: 'Nhận diện dạng', desc: 'Đọc từ khóa để gọi đúng tên dạng bài.' },
+  { step: 2, title: 'Kiến thức cần nhớ', desc: 'Chỉ ôn đúng phần nền tảng đang dùng.' },
+  { step: 3, title: 'Công thức', desc: 'Ghi rõ biến số và điều kiện áp dụng.' },
+  { step: 4, title: 'Cách làm', desc: 'Các bước giải cố định có thể lặp lại.' },
+  { step: 5, title: 'Ví dụ mẫu', desc: 'Theo dõi lời giải chi tiết từng bước.' },
+  { step: 6, title: 'Tự làm có hướng dẫn', desc: 'Dùng gợi ý từng nấc nếu bị khựng.' },
+  { step: 7, title: 'Đổi số', desc: 'Làm biến thể mới với số liệu khác.' },
+  { step: 8, title: 'Đổi cách hỏi', desc: 'Đổi đại lượng cần tìm để không học vẹt.' },
+  { step: 9, title: 'Làm độc lập', desc: 'Ẩn toàn bộ hỗ trợ và tự giải trọn vẹn.' },
+  { step: 10, title: 'Kiểm tra thành thạo', desc: 'Đúng 3 biến thể khác nhau liên tiếp không gợi ý.' },
+];
 
 const FixedDrillItem: React.FC<{
   drill: FixedDrill;
@@ -133,13 +148,16 @@ export const TopicsView: React.FC<TopicsViewProps> = ({
   onToggleFocus,
   onMarkDrillDone,
   onPracticeAttempt,
+  onSetGuidedStep,
 }) => {
   const topicId = state.lastVisited.topicId;
   const lesson = LESSONS.find((l) => l.id === topicId) ?? LESSONS[0];
   const stat = state.topicStats[lesson.id];
+  const currentStep = state.guidedStepByTopic?.[lesson.id] ?? 1;
 
   const [maskedExamples, setMaskedExamples] = useState<Record<string, boolean>>({});
   const [practiceMap, setPracticeMap] = useState<Record<string, PracticeQuestion>>({});
+  const [selectedGeomTpl, setSelectedGeomTpl] = useState<GeometryTemplateId>('pyramid_parallelogram');
 
   const currentQuestion =
     practiceMap[lesson.id] ?? generateTopicQuestion(lesson.id);
@@ -160,7 +178,23 @@ export const TopicsView: React.FC<TopicsViewProps> = ({
       case 'lim_cont':
         return <ContinuityVisualizer />;
       case 'geom':
-        return <Geometry3DVisualizer defaultScene="scene_1_21" allowSceneSwitch />;
+        return (
+          <div className="stack-sm">
+            <div className="row-wrap" style={{ gap: 6 }}>
+              {GEOMETRY_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className={`btn btn-sm ${selectedGeomTpl === tpl.id ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setSelectedGeomTpl(tpl.id)}
+                >
+                  {tpl.shortTitle}
+                </button>
+              ))}
+            </div>
+            <Geometry3DVisualizer key={selectedGeomTpl} templateId={selectedGeomTpl} allowSceneSwitch={false} />
+          </div>
+        );
       case 'trig':
         return <TrigRootsVisualizer />;
     }
@@ -217,6 +251,41 @@ export const TopicsView: React.FC<TopicsViewProps> = ({
 
         {/* Center Study Column */}
         <article className="topics-content">
+          {/* Teacher-confirmed 3-point essay quick jump banner */}
+          <div className="panel-muted row-between" style={{ flexWrap: 'wrap', gap: 8, marginBottom: '0.75rem' }}>
+            <div>
+              <strong className="text-sm">Tự luận trọng tâm • 3 điểm (Giáo viên xác nhận)</strong>
+              <p className="text-xs muted">Câu 19 (GTLN/GTNN) · Câu 20 (Liên tục tại điểm) · Câu 21a/b (Song song 3D · 10 mẫu hình)</p>
+            </div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className={`btn btn-sm ${lesson.id === 'gtln' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => onSelectTopic('gtln')}>Câu 19</button>
+              <button type="button" className={`btn btn-sm ${lesson.id === 'lim_cont' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => onSelectTopic('lim_cont')}>Câu 20</button>
+              <button type="button" className={`btn btn-sm ${lesson.id === 'geom' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => onSelectTopic('geom')}>Câu 21a/b</button>
+            </div>
+          </div>
+
+          {/* 10-step "Học từ mất gốc" progress strip */}
+          <div className="panel stack-xs" style={{ marginBottom: '0.75rem' }}>
+            <div className="row-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <strong className="text-sm">Học từ mất gốc · Bước {currentStep}/10: {TEN_STEPS[currentStep - 1].title}</strong>
+              <span className="text-xs muted">{TEN_STEPS[currentStep - 1].desc}</span>
+            </div>
+            <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+              {TEN_STEPS.map((s) => (
+                <button
+                  key={s.step}
+                  type="button"
+                  className={`btn btn-sm ${s.step === currentStep ? 'btn-primary' : s.step < currentStep ? 'btn-secondary' : 'btn-ghost'}`}
+                  style={{ minWidth: 32, padding: '2px 8px' }}
+                  title={`${s.step}. ${s.title}`}
+                  onClick={() => onSetGuidedStep(lesson.id, s.step)}
+                >
+                  {s.step}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <header className="panel stack-sm">
             <div className="row-between">
               <div className="row-wrap">

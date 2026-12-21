@@ -6,6 +6,7 @@ import {
   Database,
   Home,
   Layers,
+  Library,
   Moon,
   Sun,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ interface TopNavProps {
 
 const NAV_ITEMS: { id: NavTab; label: string; Icon: React.FC<{ size?: number }> }[] = [
   { id: 'hom-nay', label: 'Hôm nay', Icon: Home },
+  { id: 'ngan-hang', label: 'Ngân hàng', Icon: Library },
   { id: 'chuyen-de', label: 'Chuyên đề', Icon: BookOpen },
   { id: 'thi-thu', label: 'Thi thử', Icon: ClipboardCheck },
   { id: 'so-loi', label: 'Sổ lỗi', Icon: AlertCircle },
@@ -127,9 +129,9 @@ export const TopNav: React.FC<TopNavProps> = ({
             {id === 'so-loi' && unresolvedErrors > 0 && (
               <span
                 className="nav-badge tabular"
-                style={{ position: 'absolute', top: 3, right: '18%' }}
+                style={{ position: 'absolute', top: 2, right: '8%', fontSize: '0.6rem', minWidth: 16, height: 16, padding: '0 4px', lineHeight: '16px' }}
               >
-                {unresolvedErrors}
+                {unresolvedErrors > 99 ? '99+' : unresolvedErrors}
               </span>
             )}
           </button>

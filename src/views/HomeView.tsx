@@ -21,6 +21,9 @@ interface HomeViewProps {
   onCompleteWarmup: () => void;
   onOpenTopic: (id: TopicId) => void;
   onStartExamTab: () => void;
+  onOpenBankTab: () => void;
+  onOpenErrorTab: () => void;
+  onAddStudyMinutes: (minutes: number) => void;
 }
 
 const TRACKS: { id: TrackId; title: string; desc: string }[] = [
@@ -35,16 +38,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onCompleteWarmup,
   onOpenTopic,
   onStartExamTab,
+  onOpenBankTab,
+  onOpenErrorTab,
+  onAddStudyMinutes,
 }) => {
   const [warmupInput, setWarmupInput] = useState('');
   const [warmupState, setWarmupState] = useState<'idle' | 'wrong' | 'done'>(
     state.warmupCompleted ? 'done' : 'idle'
   );
   const [milestoneFilter, setMilestoneFilter] = useState<number>(0);
+  const [selectedPreset, setSelectedPreset] = useState<number>(30);
 
   const masteredCount = Object.values(state.topicStats).filter((s) => s.mastered).length;
   const totalAttempts = Object.values(state.topicStats).reduce((s, x) => s + x.attempts, 0);
   const totalCorrect = Object.values(state.topicStats).reduce((s, x) => s + x.correct, 0);
+  const bankCompleted = Object.values(state.bankProgress).filter(
+    (p) => p.status === 'done' || p.status === 'mastered'
+  ).length;
+  const unresolvedErrors = state.errorLog.filter((e) => !e.resolved).length;
+  const estimatedScore =
+    totalAttempts > 0 ? Math.min(10, Math.max(0, Number(((totalCorrect / totalAttempts) * 10).toFixed(1)))) : null;
+  const weakestTopic = [...LESSONS].sort((a, b) => {
+    const sa = state.topicStats[a.id];
+    const sb = state.topicStats[b.id];
+    const ra = sa.attempts ? sa.correct / sa.attempts : 0;
+    const rb = sb.attempts ? sb.correct / sb.attempts : 0;
+    return ra - rb;
+  })[0];
   const lastLesson = LESSON_MAP[state.lastVisited.topicId] ?? LESSONS[0];
 
   const handleWarmupSubmit = (e: React.FormEvent) => {
@@ -114,20 +134,61 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 : 'Bắt đầu học ngay'}
             </button>
             <button type="button" className="btn btn-secondary btn-lg" onClick={onStartExamTab}>
-              Xem Đề thử A
+              Thi thử 90 phút
+            </button>
+            <button type="button" className="btn btn-secondary btn-lg" onClick={onOpenBankTab}>
+              Ngân hàng đề gốc
+            </button>
+            <button type="button" className="btn btn-secondary btn-lg" onClick={() => onOpenTopic('gtln')}>
+              Tự luận trọng tâm • 3 điểm
+            </button>
+            <button type="button" className="btn btn-secondary btn-lg" onClick={onOpenErrorTab}>
+              Ôn lỗi sai ({unresolvedErrors})
+            </button>
+          </div>
+
+          {/* Study session presets */}
+          <div className="row-wrap" style={{ gap: 6 }}>
+            <span className="text-xs subtle" style={{ fontWeight: 600 }}>Thời lượng buổi học:</span>
+            {[15, 30, 60, 90, 180].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                className={`btn btn-sm ${selectedPreset === mins ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setSelectedPreset(mins)}
+              >
+                {mins} phút
+              </button>
+            ))}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => onAddStudyMinutes(selectedPreset)}
+            >
+              + Ghi nhận {selectedPreset}′
             </button>
           </div>
 
           {/* Real Progress Summary (zero fake data) */}
           <div className="panel-muted stack-xs">
-            <div className="row-between text-sm">
+            <div className="row-between text-sm" style={{ flexWrap: 'wrap', gap: 6 }}>
               <strong>Tiến độ thật trên thiết bị</strong>
               <span className="tabular muted">
-                Thành thạo {masteredCount}/6 chuyên đề · {totalAttempts > 0 ? `Đúng ${totalCorrect}/${totalAttempts} lượt` : 'Chưa có lượt luyện'}
+                Thành thạo {masteredCount}/6 · Đề gốc {bankCompleted}/422 · Đã học {state.studyMinutesTotal} phút
               </span>
             </div>
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${(masteredCount / 6) * 100}%` }} />
+            </div>
+            <div className="row-between text-xs muted" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <span>
+                Ưu tiên ôn yếu nhất: <strong>{weakestTopic.shortTitle}</strong>
+              </span>
+              <span>
+                {estimatedScore !== null
+                  ? `Điểm tham khảo (từ tỉ lệ đúng thật ${totalCorrect}/${totalAttempts}): ~${estimatedScore}/10 — chỉ mang tính ước lượng.`
+                  : 'Làm bài để hiện ước lượng tham khảo (không bịa số).'}
+              </span>
             </div>
           </div>
         </div>

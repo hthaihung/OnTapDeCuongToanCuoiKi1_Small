@@ -1,4 +1,4 @@
-// 8 mathematically validated Grade 11 spatial geometry templates for Question 21.
+// 10 mathematically validated Grade 11 spatial geometry templates for Question 21.
 // Every template carries exact 3D coordinates for independent vector verification
 // AND standard Vietnamese Grade 11 synthetic geometry proofs (no vectors in student copy).
 
@@ -434,6 +434,121 @@ function buildPyramidBaseCenter(state: ProofState): Scene3DData {
   };
 }
 
+const midpoint = (a: Vec3, b: Vec3): Vec3 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+
+function buildTriangularPrism(state: ProofState): Scene3DData {
+  const A = { x: 0, y: 0, z: 0 };
+  const B = { x: 4, y: 0, z: 0 };
+  const C = { x: 1.4, y: 3, z: 0 };
+  const shift = { x: 0.6, y: 0.4, z: 3.2 };
+  const Ap = { x: A.x + shift.x, y: A.y + shift.y, z: A.z + shift.z };
+  const Bp = { x: B.x + shift.x, y: B.y + shift.y, z: B.z + shift.z };
+  const Cp = { x: C.x + shift.x, y: C.y + shift.y, z: C.z + shift.z };
+  const M = midpoint(A, B);
+  const N = midpoint(A, C);
+  const P = midpoint(Ap, Bp);
+  const edges: Scene3DData['edges'] = [
+    { from: 'A', to: 'B' },
+    { from: 'B', to: 'C' },
+    { from: 'A', to: 'C', hidden: true },
+    { from: 'Ap', to: 'Bp' },
+    { from: 'Bp', to: 'Cp' },
+    { from: 'Cp', to: 'Ap' },
+    { from: 'A', to: 'Ap' },
+    { from: 'B', to: 'Bp' },
+    { from: 'C', to: 'Cp', hidden: true },
+  ];
+  const faces: NonNullable<Scene3DData['faces']> = [];
+  let caption = 'Hình lăng trụ tam giác ABC.A′B′C′ với M, N, P lần lượt là trung điểm AB, AC, A′B′.';
+  if (state === 'partA') {
+    edges.push({ from: 'M', to: 'N', group: 'pairA', strokeWidth: 3 });
+    edges.push({ from: 'B', to: 'C', group: 'pairA', strokeWidth: 3 });
+    faces.push({ points: ['B', 'C', 'Cp', 'Bp'], fill: 'var(--graph)', opacity: 0.14 });
+    caption = 'Ý a: MN là đường trung bình ΔABC ⇒ MN ∥ BC ⊂ (BCC′B′), M ∉ (BCC′B′) ⇒ MN ∥ (BCC′B′).';
+  } else if (state === 'partB') {
+    edges.push({ from: 'M', to: 'N', group: 'pairA', strokeWidth: 3 });
+    edges.push({ from: 'B', to: 'C', group: 'pairA', strokeWidth: 3 });
+    edges.push({ from: 'M', to: 'P', group: 'pairB', strokeWidth: 3 });
+    edges.push({ from: 'B', to: 'Bp', group: 'pairB', strokeWidth: 3 });
+    edges.push({ from: 'N', to: 'P', group: 'aux', hidden: true });
+    faces.push({ points: ['M', 'N', 'P'], fill: 'var(--accent)', opacity: 0.22 });
+    faces.push({ points: ['B', 'C', 'Cp', 'Bp'], fill: 'var(--graph)', opacity: 0.14 });
+    caption = 'Ý b: MN ∥ BC và MP ∥ BB′ (do AM = A′P, AM ∥ A′P). Hai đường cắt nhau tại M ⇒ (MNP) ∥ (BCC′B′).';
+  }
+  return {
+    id: 'triangular_prism',
+    title: 'Lăng trụ tam giác ABC.A′B′C′',
+    subtitle: 'M, N, P là trung điểm AB, AC, A′B′',
+    points: { A, B, C, Ap, Bp, Cp, M, N, P },
+    edges,
+    faces,
+    center: { x: 2.0, y: 1.2, z: 1.6 },
+    defaultYaw: 0.38,
+    defaultPitch: 0.42,
+    scale: 52,
+    caption,
+  };
+}
+
+function buildParallelepiped(state: ProofState): Scene3DData {
+  const A = { x: 0, y: 0, z: 0 };
+  const B = { x: 3.8, y: 0, z: 0 };
+  const D = { x: 1.0, y: 2.5, z: 0 };
+  const C = { x: B.x + D.x - A.x, y: B.y + D.y - A.y, z: 0 };
+  const shift = { x: 0.7, y: 0.5, z: 2.9 };
+  const Ap = { x: A.x + shift.x, y: A.y + shift.y, z: A.z + shift.z };
+  const Bp = { x: B.x + shift.x, y: B.y + shift.y, z: B.z + shift.z };
+  const Cp = { x: C.x + shift.x, y: C.y + shift.y, z: C.z + shift.z };
+  const Dp = { x: D.x + shift.x, y: D.y + shift.y, z: D.z + shift.z };
+  const M = midpoint(A, Ap);
+  const N = midpoint(A, B);
+  const P = midpoint(A, D);
+  const edges: Scene3DData['edges'] = [
+    { from: 'A', to: 'B' },
+    { from: 'B', to: 'C' },
+    { from: 'C', to: 'D', hidden: true },
+    { from: 'D', to: 'A', hidden: true },
+    { from: 'Ap', to: 'Bp' },
+    { from: 'Bp', to: 'Cp' },
+    { from: 'Cp', to: 'Dp' },
+    { from: 'Dp', to: 'Ap' },
+    { from: 'A', to: 'Ap' },
+    { from: 'B', to: 'Bp' },
+    { from: 'C', to: 'Cp' },
+    { from: 'D', to: 'Dp', hidden: true },
+  ];
+  const faces: NonNullable<Scene3DData['faces']> = [];
+  let caption = 'Hình hộp ABCD.A′B′C′D′ với M, N, P là trung điểm AA′, AB, AD.';
+  if (state === 'partA') {
+    edges.push({ from: 'N', to: 'P', group: 'pairA', strokeWidth: 3, hidden: true });
+    edges.push({ from: 'B', to: 'D', group: 'pairA', strokeWidth: 3, hidden: true });
+    faces.push({ points: ['Ap', 'B', 'D'], fill: 'var(--graph)', opacity: 0.14 });
+    caption = 'Ý a: NP là đường trung bình ΔABD ⇒ NP ∥ BD ⊂ (A′BD), N ∉ (A′BD) ⇒ NP ∥ (A′BD).';
+  } else if (state === 'partB') {
+    edges.push({ from: 'N', to: 'P', group: 'pairA', strokeWidth: 3, hidden: true });
+    edges.push({ from: 'B', to: 'D', group: 'pairA', strokeWidth: 3, hidden: true });
+    edges.push({ from: 'M', to: 'P', group: 'pairB', strokeWidth: 3, hidden: true });
+    edges.push({ from: 'Ap', to: 'D', group: 'pairB', strokeWidth: 3, hidden: true });
+    edges.push({ from: 'M', to: 'N', group: 'aux' });
+    faces.push({ points: ['M', 'N', 'P'], fill: 'var(--accent)', opacity: 0.24 });
+    faces.push({ points: ['Ap', 'B', 'D'], fill: 'var(--graph)', opacity: 0.14 });
+    caption = 'Ý b: NP ∥ BD và MP ∥ A′D (đường trung bình ΔAA′D). Hai đường cắt nhau tại P ⇒ (MNP) ∥ (A′BD).';
+  }
+  return {
+    id: 'parallelepiped',
+    title: 'Hình hộp ABCD.A′B′C′D′',
+    subtitle: 'M, N, P là trung điểm AA′, AB, AD',
+    points: { A, B, C, D, Ap, Bp, Cp, Dp, M, N, P },
+    edges,
+    faces,
+    center: { x: 2.6, y: 1.5, z: 1.45 },
+    defaultYaw: 0.45,
+    defaultPitch: 0.42,
+    scale: 48,
+    caption,
+  };
+}
+
 export const GEOMETRY_TEMPLATES: GeometryTemplate[] = [
   {
     id: 'pyramid_parallelogram',
@@ -640,6 +755,58 @@ export const GEOMETRY_TEMPLATES: GeometryTemplate[] = [
       partBPairs: [
         { a1: 'O', a2: 'I', b1: 'S', b2: 'D' },
         { a1: 'I', a2: 'J', b1: 'A', b2: 'D' },
+      ],
+    },
+  },
+  {
+    id: 'triangular_prism',
+    shortTitle: 'Lăng trụ tam giác',
+    prompt:
+      'Cho hình lăng trụ tam giác $ABC.A\'B\'C\'$. Gọi $M, N, P$ lần lượt là trung điểm các cạnh $AB, AC, A\'B\'$.\n- a. Chứng minh $MN \\parallel (BCC\'B\')$.\n- b. Chứng minh $(MNP) \\parallel (BCC\'B\')$.',
+    partALabel: 'Ý a · $MN \\parallel (BCC\'B\')$ (0,5 điểm)',
+    partBLabel: 'Ý b · $(MNP) \\parallel (BCC\'B\')$ (0,5 điểm)',
+    partASolution:
+      'Trong $\\triangle ABC$, $M$ và $N$ là trung điểm $AB, AC$ nên $MN$ là đường trung bình $\\Rightarrow MN \\parallel BC$. Ta có $BC \\subset (BCC\'B\')$ và $MN \\not\\subset (BCC\'B\')$ vì $M \\notin (BCC\'B\')$. Vậy $MN \\parallel (BCC\'B\')$.',
+    partBSolution:
+      'Theo ý a, $MN \\parallel BC$ (1). Vì $ABB\'A\'$ là hình bình hành và $M, P$ là trung điểm $AB, A\'B\'$ nên $AM = A\'P$ và $AM \\parallel A\'P$, suy ra $AMP A\'$ là hình bình hành $\\Rightarrow MP \\parallel AA\' \\parallel BB\'$ (2). Từ (1), (2), hai đường $MN, MP$ cắt nhau tại $M$ trong $(MNP)$, lần lượt song song với $BC, BB\'$ trong $(BCC\'B\')$, và hai mặt phẳng phân biệt vì $M \\notin (BCC\'B\')$. Suy ra $(MNP) \\parallel (BCC\'B\')$.',
+    rubricA: ['Chỉ ra $MN \\parallel BC$ (đường trung bình $\\triangle ABC$)', 'Nêu $BC \\subset (BCC\'B\')$ và $MN \\not\\subset (BCC\'B\')$'],
+    rubricB: ['Chứng minh $MP \\parallel BB\'$ (2) và dùng lại $MN \\parallel BC$ (1)', 'Nêu giao điểm $M$, hai mặt phẳng phân biệt và kết luận'],
+    buildScene: buildTriangularPrism,
+    verify: {
+      partAParallel: { a1: 'M', a2: 'N', b1: 'B', b2: 'C' },
+      partAPlane: ['B', 'C', 'Cp'],
+      partAOutsidePoint: 'M',
+      partBPlane1: ['M', 'N', 'P'],
+      partBPlane2: ['B', 'C', 'Cp'],
+      partBPairs: [
+        { a1: 'M', a2: 'N', b1: 'B', b2: 'C' },
+        { a1: 'M', a2: 'P', b1: 'B', b2: 'Bp' },
+      ],
+    },
+  },
+  {
+    id: 'parallelepiped',
+    shortTitle: 'Hình hộp',
+    prompt:
+      'Cho hình hộp $ABCD.A\'B\'C\'D\'$. Gọi $M, N, P$ lần lượt là trung điểm các cạnh $AA\', AB, AD$.\n- a. Chứng minh $NP \\parallel (A\'BD)$.\n- b. Chứng minh $(MNP) \\parallel (A\'BD)$.',
+    partALabel: 'Ý a · $NP \\parallel (A\'BD)$ (0,5 điểm)',
+    partBLabel: 'Ý b · $(MNP) \\parallel (A\'BD)$ (0,5 điểm)',
+    partASolution:
+      'Trong $\\triangle ABD$, $N$ và $P$ là trung điểm $AB, AD$ nên $NP$ là đường trung bình $\\Rightarrow NP \\parallel BD$. Ta có $BD \\subset (A\'BD)$ và $NP \\not\\subset (A\'BD)$ vì $N \\notin (A\'BD)$. Vậy $NP \\parallel (A\'BD)$.',
+    partBSolution:
+      'Theo ý a, $NP \\parallel BD$ (1). Trong $\\triangle AA\'D$, $M$ và $P$ là trung điểm $AA\', AD$ nên $MP$ là đường trung bình $\\Rightarrow MP \\parallel A\'D$ (2). Từ (1), (2), hai đường $NP, MP$ cắt nhau tại $P$ trong $(MNP)$, lần lượt song song với $BD, A\'D$ trong $(A\'BD)$, và hai mặt phẳng phân biệt vì $P \\notin (A\'BD)$. Suy ra $(MNP) \\parallel (A\'BD)$.',
+    rubricA: ['Chỉ ra $NP \\parallel BD$ (đường trung bình $\\triangle ABD$)', 'Nêu $BD \\subset (A\'BD)$ và $NP \\not\\subset (A\'BD)$'],
+    rubricB: ['Chứng minh $MP \\parallel A\'D$ (2) và dùng lại $NP \\parallel BD$ (1)', 'Nêu giao điểm $P$, hai mặt phẳng phân biệt và kết luận'],
+    buildScene: buildParallelepiped,
+    verify: {
+      partAParallel: { a1: 'N', a2: 'P', b1: 'B', b2: 'D' },
+      partAPlane: ['Ap', 'B', 'D'],
+      partAOutsidePoint: 'N',
+      partBPlane1: ['M', 'N', 'P'],
+      partBPlane2: ['Ap', 'B', 'D'],
+      partBPairs: [
+        { a1: 'N', a2: 'P', b1: 'B', b2: 'D' },
+        { a1: 'M', a2: 'P', b1: 'Ap', b2: 'D' },
       ],
     },
   },

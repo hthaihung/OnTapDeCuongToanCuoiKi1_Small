@@ -3,13 +3,14 @@ import { CheckCircle2, RefreshCw } from 'lucide-react';
 import { LESSONS, LESSON_MAP } from '../data/lessons';
 import { SCHEDULE_240, SCHEDULE_480 } from '../data/matrix';
 import { generateTopicQuestion } from '../math/generators';
-import { AppState, ErrorTag, PracticeQuestion, TopicId } from '../types';
+import { AppState, ErrorTag, MISTAKE_CAUSES, PracticeQuestion, TopicId } from '../types';
 import { MathText } from '../components/MathText';
 import { PracticeCard } from '../components/PracticeCard';
 
 interface ErrorBookViewProps {
   state: AppState;
   onResolveError: (id: string, resolved: boolean) => void;
+  onUpdateErrorTag: (id: string, errorTag: ErrorTag) => void;
   onToggleSchedule480: (id: string) => void;
   onToggleSchedule240: (id: string) => void;
   onOpenTopic: (topicId: TopicId) => void;
@@ -28,18 +29,12 @@ interface ErrorBookViewProps {
   }) => void;
 }
 
-const ERROR_TAGS: ErrorTag[] = [
-  'nhầm dấu',
-  'nhầm số mũ',
-  'sai nhánh',
-  'thiếu điều kiện',
-  'sai tỉ lệ',
-  'đọc sai yêu cầu',
-];
+const ERROR_TAGS: ErrorTag[] = MISTAKE_CAUSES;
 
 export const ErrorBookView: React.FC<ErrorBookViewProps> = ({
   state,
   onResolveError,
+  onUpdateErrorTag,
   onToggleSchedule480,
   onToggleSchedule240,
   onOpenTopic,
@@ -196,12 +191,33 @@ export const ErrorBookView: React.FC<ErrorBookViewProps> = ({
                 </div>
                 <p className="text-xs muted"><MathText text={err.diagnostic} /></p>
                 <div className="row-wrap">
+                  <select
+                    className="input input-sm"
+                    style={{ maxWidth: 210 }}
+                    value={err.errorTag}
+                    onChange={(e) => onUpdateErrorTag(err.id, e.target.value as ErrorTag)}
+                    aria-label="Chọn nguyên nhân sai"
+                  >
+                    {!MISTAKE_CAUSES.includes(err.errorTag) && (
+                      <option value={err.errorTag}>{err.errorTag}</option>
+                    )}
+                    {MISTAKE_CAUSES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
                     onClick={() => setRetryState({ errId: err.id, question: generateTopicQuestion(err.topicId) })}
                   >
-                    <RefreshCw size={13} /> Làm biến thể mới
+                    <RefreshCw size={13} /> Đổi số / biến thể mới
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onOpenTopic(err.topicId)}
+                  >
+                    Xem lại bài học
                   </button>
                   <button
                     type="button"

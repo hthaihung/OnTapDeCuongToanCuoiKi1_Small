@@ -1,6 +1,7 @@
 import { AnswerSpec } from '../math/grading';
+import { BankQuestionProgress } from './bank';
 
-export type NavTab = 'hom-nay' | 'chuyen-de' | 'thi-thu' | 'so-loi';
+export type NavTab = 'hom-nay' | 'ngan-hang' | 'chuyen-de' | 'thi-thu' | 'so-loi';
 
 export type TrackId = 'tu-dau' | 'on-gap' | 'thi-thu';
 
@@ -18,7 +19,32 @@ export type ErrorTag =
   | 'sai nhánh'
   | 'thiếu điều kiện'
   | 'sai tỉ lệ'
-  | 'đọc sai yêu cầu';
+  | 'đọc sai yêu cầu'
+  | 'Quên công thức'
+  | 'Sai dấu'
+  | 'Sai điều kiện'
+  | 'Sai biến đổi'
+  | 'Sai khoảng nghiệm'
+  | 'Sai làm tròn'
+  | 'Nhầm công sai và công bội'
+  | 'Nhầm định lý'
+  | 'Thiếu giả thiết hình học'
+  | 'Sai cách trình bày'
+  | 'Chưa hiểu bản chất';
+
+export const MISTAKE_CAUSES: ErrorTag[] = [
+  'Quên công thức',
+  'Sai dấu',
+  'Sai điều kiện',
+  'Sai biến đổi',
+  'Sai khoảng nghiệm',
+  'Sai làm tròn',
+  'Nhầm công sai và công bội',
+  'Nhầm định lý',
+  'Thiếu giả thiết hình học',
+  'Sai cách trình bày',
+  'Chưa hiểu bản chất',
+];
 
 export type GeometryTemplateId =
   | 'pyramid_parallelogram'
@@ -28,7 +54,9 @@ export type GeometryTemplateId =
   | 'tetra_thales'
   | 'pyramid_centroids'
   | 'two_parallelograms'
-  | 'pyramid_base_center';
+  | 'pyramid_base_center'
+  | 'triangular_prism'
+  | 'parallelepiped';
 
 export interface McqChoice {
   id: string;
@@ -150,11 +178,16 @@ export interface MistakeEntry {
   id: string;
   groupId: string;
   topicId: TopicId;
+  sourceId?: string;
+  variantHash?: string;
   questionSummary: string;
   userAnswer: string;
   correctAnswer: string;
   errorTag: ErrorTag;
   diagnostic: string;
+  hintUsed?: boolean;
+  attempts?: number;
+  timeSpentSec?: number;
   timestamp: number;
   resolved: boolean;
 }
@@ -191,7 +224,7 @@ export type ExamAnswerValue = string | Record<string, boolean>;
 export interface ExamSession {
   examId: string;
   title: string;
-  sourceKind: 'examA' | 'variant';
+  sourceKind: 'examA' | 'variant' | 'exam101' | 'exam102' | 'bank' | 'weakness' | 'essay3' | 'quick';
   startedAt: number;
   deadlineAt: number;
   submittedAt: number | null;
@@ -206,6 +239,7 @@ export interface ExamSession {
     q21b: number | null;
   };
   loggedMistakes?: boolean;
+  notice?: string;
 }
 
 export interface ExamHistoryItem {
@@ -221,12 +255,37 @@ export interface ExamHistoryItem {
   part2ScoringMode: 'linear' | 'moet';
 }
 
+export type FlashcardCategory =
+  | 'Công thức lượng giác'
+  | 'Hàm số lượng giác'
+  | 'Phương trình lượng giác'
+  | 'Cấp số cộng'
+  | 'Cấp số nhân'
+  | 'Giới hạn dãy số'
+  | 'Giới hạn hàm số'
+  | 'Hàm số liên tục'
+  | 'Quan hệ song song trong không gian';
+
+export type FlashcardKind =
+  | 'recognition'
+  | 'application'
+  | 'missing'
+  | 'true_false'
+  | 'mistake'
+  | 'geometry'
+  | 'quick_calc';
+
 export interface Flashcard {
   id: string;
   topicId: TopicId;
+  category?: FlashcardCategory;
+  kind?: FlashcardKind;
   front: string;
   back: string;
   tip?: string;
+  condition?: string;
+  example?: string;
+  trap?: string;
 }
 
 export interface AppState {
@@ -247,4 +306,8 @@ export interface AppState {
   errorLog: MistakeEntry[];
   activeExam: ExamSession | null;
   examHistory: ExamHistoryItem[];
+  bankProgress: Record<string, BankQuestionProgress>;
+  lastBankQuestionId: string | null;
+  studyMinutesTotal: number;
+  guidedStepByTopic: Record<string, number>;
 }

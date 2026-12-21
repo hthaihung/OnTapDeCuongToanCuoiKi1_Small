@@ -466,7 +466,7 @@ describe('Truly Independent Verification (10,000 Exams)', () => {
     expect(q17Modes.size).toBe(7);
     expect(q18Modes.size).toBe(3);
     expect(q20Modes.size).toBe(10);
-    expect(q21Templates.size).toBe(8);
+    expect(q21Templates.size).toBe(10);
     expect(q14Patterns.size).toBeGreaterThanOrEqual(10);
     expect(q13TruthStats.a).toBeGreaterThan(3000);
     expect(q13TruthStats.b).toBeGreaterThan(3000);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clampSelfScore, gradeExamSession } from '../math/examGrading';
+import { BankProgressStatus, BankQuestionProgress } from '../types/bank';
 import {
   AppState,
   ErrorTag,
@@ -29,7 +30,7 @@ const emptyTopicStat = (): TopicStat => ({
 
 export function createInitialState(): AppState {
   return {
-    version: 2,
+    version: 3,
     onboardingDone: false,
     selectedTrack: 'tu-dau',
     warmupCompleted: false,
@@ -53,6 +54,10 @@ export function createInitialState(): AppState {
     errorLog: [],
     activeExam: null,
     examHistory: [],
+    bankProgress: {},
+    lastBankQuestionId: null,
+    studyMinutesTotal: 0,
+    guidedStepByTopic: {},
   };
 }
 
@@ -60,18 +65,37 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** Safe migration from v1 to v2 preserving all valid student progress. */
+/** Safe migration from v1/v2 to v3 preserving all valid student progress. */
 export function sanitizeState(raw: unknown): AppState {
   const base = createInitialState();
   if (!isPlainObject(raw)) return base;
 
-  const validTabs: NavTab[] = ['hom-nay', 'chuyen-de', 'thi-thu', 'so-loi'];
+  const validTabs: NavTab[] = ['hom-nay', 'ngan-hang', 'chuyen-de', 'thi-thu', 'so-loi'];
   const validTopics: TopicId[] = ['csc', 'gtln', 'lim_cont', 'geom', 'trig', 'csn'];
   const validTracks: TrackId[] = ['tu-dau', 'on-gap', 'thi-thu'];
+  const validBankStatuses: BankProgressStatus[] = ['unseen', 'done', 'wrong', 'review', 'mastered'];
+
+  const sanitizedBankProgress: Record<string, BankQuestionProgress> = {};
+  if (isPlainObject(raw.bankProgress)) {
+    for (const [k, v] of Object.entries(raw.bankProgress)) {
+      if (isPlainObject(v)) {
+        sanitizedBankProgress[k] = {
+          status: validBankStatuses.includes(v.status as BankProgressStatus)
+            ? (v.status as BankProgressStatus)
+            : 'unseen',
+          attempts: typeof v.attempts === 'number' ? Math.max(0, Math.trunc(v.attempts)) : 0,
+          correctCount: typeof v.correctCount === 'number' ? Math.max(0, Math.trunc(v.correctCount)) : 0,
+          bookmarked: Boolean(v.bookmarked),
+          lastAnswer: typeof v.lastAnswer === 'string' ? v.lastAnswer : undefined,
+          lastAt: typeof v.lastAt === 'number' ? v.lastAt : Date.now(),
+        };
+      }
+    }
+  }
 
   const next: AppState = {
     ...base,
-    version: 2,
+    version: 3,
     onboardingDone: Boolean(raw.onboardingDone),
     selectedTrack: validTracks.includes(raw.selectedTrack as TrackId) ? (raw.selectedTrack as TrackId) : 'tu-dau',
     warmupCompleted: Boolean(raw.warmupCompleted),
@@ -103,6 +127,16 @@ export function sanitizeState(raw: unknown): AppState {
           part2ScoringMode: h.part2ScoringMode === 'moet' ? 'moet' : 'linear',
         }))
       : [],
+    bankProgress: sanitizedBankProgress,
+    lastBankQuestionId: typeof raw.lastBankQuestionId === 'string' ? raw.lastBankQuestionId : null,
+    studyMinutesTotal: typeof raw.studyMinutesTotal === 'number' && Number.isFinite(raw.studyMinutesTotal)
+      ? Math.max(0, Math.trunc(raw.studyMinutesTotal))
+      : 0,
+    guidedStepByTopic: isPlainObject(raw.guidedStepByTopic)
+      ? Object.fromEntries(
+          Object.entries(raw.guidedStepByTopic).filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
+        ) as Record<string, number>
+      : {},
   };
 
   if (isPlainObject(raw.lastVisited)) {
@@ -374,6 +408,108 @@ export function useAppStore() {
     }));
   }, []);
 
+  const updateErrorTag = useCallback((id: string, errorTag: ErrorTag) => {
+    setState((prev) => ({
+      ...prev,
+      errorLog: prev.errorLog.map((e) => (e.id === id ? { ...e, errorTag } : e)),
+    }));
+  }, []);
+
+  const recordBankAttempt = useCallback(
+    (payload: {
+      id: string;
+      status: BankProgressStatus;
+      lastAnswer?: string;
+      isCorrect?: boolean;
+      skipPenalty?: boolean;
+      topicId?: TopicId;
+      questionSummary?: string;
+      correctAnswer?: string;
+      errorTag?: ErrorTag;
+      diagnostic?: string;
+    }) => {
+      setState((prev) => {
+        const cur = prev.bankProgress[payload.id] ?? {
+          status: 'unseen' as BankProgressStatus,
+          attempts: 0,
+          correctCount: 0,
+          bookmarked: false,
+          lastAt: Date.now(),
+        };
+        const nextProg: BankQuestionProgress = {
+          ...cur,
+          status: payload.skipPenalty ? cur.status === 'unseen' ? 'review' : cur.status : payload.status,
+          attempts: payload.skipPenalty ? cur.attempts : cur.attempts + 1,
+          correctCount: payload.skipPenalty ? cur.correctCount : cur.correctCount + (payload.isCorrect ? 1 : 0),
+          lastAnswer: payload.lastAnswer ?? cur.lastAnswer,
+          lastAt: Date.now(),
+        };
+        let errorLog = prev.errorLog;
+        if (!payload.skipPenalty && payload.isCorrect === false && payload.topicId && payload.questionSummary) {
+          const entry: MistakeEntry = {
+            id: `bank-err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            groupId: 'bank',
+            sourceId: payload.id,
+            topicId: payload.topicId,
+            questionSummary: payload.questionSummary,
+            userAnswer: payload.lastAnswer || '(bỏ trống)',
+            correctAnswer: payload.correctAnswer || '',
+            errorTag: payload.errorTag ?? 'Chưa hiểu bản chất',
+            diagnostic: payload.diagnostic ?? 'Ôn lại câu gốc hoặc thử làm câu đổi số tương tự.',
+            timestamp: Date.now(),
+            resolved: false,
+          };
+          errorLog = [entry, ...prev.errorLog].slice(0, 150);
+        }
+        return {
+          ...prev,
+          lastBankQuestionId: payload.id,
+          bankProgress: { ...prev.bankProgress, [payload.id]: nextProg },
+          errorLog,
+        };
+      });
+    },
+    []
+  );
+
+  const toggleBankBookmark = useCallback((id: string) => {
+    setState((prev) => {
+      const cur = prev.bankProgress[id] ?? {
+        status: 'unseen' as BankProgressStatus,
+        attempts: 0,
+        correctCount: 0,
+        bookmarked: false,
+        lastAt: Date.now(),
+      };
+      return {
+        ...prev,
+        bankProgress: {
+          ...prev.bankProgress,
+          [id]: { ...cur, bookmarked: !cur.bookmarked, lastAt: Date.now() },
+        },
+      };
+    });
+  }, []);
+
+  const setLastBankQuestionId = useCallback((id: string | null) => {
+    setState((prev) => ({ ...prev, lastBankQuestionId: id }));
+  }, []);
+
+  const setGuidedStep = useCallback((topicId: string, step: number) => {
+    setState((prev) => ({
+      ...prev,
+      guidedStepByTopic: { ...prev.guidedStepByTopic, [topicId]: Math.max(1, Math.min(10, Math.trunc(step))) },
+    }));
+  }, []);
+
+  const addStudyMinutes = useCallback((minutes: number) => {
+    if (!Number.isFinite(minutes) || minutes <= 0) return;
+    setState((prev) => ({
+      ...prev,
+      studyMinutesTotal: prev.studyMinutesTotal + Math.trunc(minutes),
+    }));
+  }, []);
+
   const addErrorEntries = useCallback((entries: Omit<MistakeEntry, 'id' | 'timestamp' | 'resolved'>[]) => {
     if (entries.length === 0) return;
     setState((prev) => {
@@ -534,6 +670,12 @@ export function useAppStore() {
     toggleSchedule240,
     setFlashcardKnown,
     resolveError,
+    updateErrorTag,
+    recordBankAttempt,
+    toggleBankBookmark,
+    setLastBankQuestionId,
+    setGuidedStep,
+    addStudyMinutes,
     addErrorEntries,
     startExam,
     updateExamAnswer,

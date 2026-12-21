@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { BANK_CORRECTIONS } from '../../data/bankCorrections';
 import { EXAM_A_QUESTIONS } from '../../data/examA';
 import { FLASHCARDS } from '../../data/flashcards';
 import { LESSONS } from '../../data/lessons';
+import { sanitizeState } from '../../store/useAppStore';
+import { parseBankHtmlLocally } from '../../utils/htmlBankParser';
 import {
   CHAPTER_WEIGHTS,
   EXAM_TIMELINE_90,
@@ -346,9 +349,9 @@ describe('BUG-13 & BUG-15: Exam Completion & Clamped Scoring', () => {
   });
 });
 
-describe('All 8 Q21 Geometry Templates & Legacy Scenes', () => {
-  it('verifies all 8 templates pass 3D vector parallelism and distinct-plane checks', () => {
-    expect(GEOMETRY_TEMPLATES.length).toBe(8);
+describe('All 10 Q21 Geometry Templates & Legacy Scenes', () => {
+  it('verifies all 10 templates pass 3D vector parallelism and distinct-plane checks', () => {
+    expect(GEOMETRY_TEMPLATES.length).toBe(10);
     for (const tpl of GEOMETRY_TEMPLATES) {
       const check = verifyTemplateGeometry(tpl);
       expect(check.errors, `Template ${tpl.id} failed`).toEqual([]);
@@ -445,5 +448,111 @@ describe('Exam A Answer Key (Section 10)', () => {
     expect(EXAM_A_QUESTIONS.find((x) => x.number === '18')!.expectedAnswer).toBe('30');
     expect(formatAnswerCheck(generateCscQuestion(seededRng(1), 'un'), '999999').correct).toBe(false);
     expect(formatAnswerCheck(generateTrigQuestion(seededRng(1), 'period'), 'bad').correct).toBe(false);
+  });
+});
+
+describe('Upgrade Pass: Bank, v2->v3 Migration, Q19 & 10 Geometry Templates', () => {
+  it('migrates v2 state safely to v3 without losing student progress', () => {
+    const v2 = {
+      version: 2,
+      onboardingDone: true,
+      selectedTrack: 'on-gap',
+      warmupCompleted: true,
+      theme: 'dark',
+      lastVisited: { tab: 'chuyen-de', topicId: 'geom' },
+      topicStats: {
+        csc: {
+          attempts: 5,
+          correct: 4,
+          streakNoHint: 2,
+          distinctCorrectHashes: ['h1', 'h2'],
+          rollingQualifyingHashes: ['h1', 'h2'],
+          mastered: false,
+          needsReview: false,
+          completedDrillIds: ['d1'],
+          subTypeStats: {},
+        },
+      },
+      examHistory: [{ examId: 'e1', title: 'Đề A', submittedAt: 1000, autoScore: 6, selfScore: 2, allEssaysGraded: true, totalScore: 8, part2ScoringMode: 'linear' }],
+    };
+    const migrated = sanitizeState(v2);
+    expect(migrated.version).toBe(3);
+    expect(migrated.theme).toBe('dark');
+    expect(migrated.topicStats.csc.correct).toBe(4);
+    expect(migrated.topicStats.csc.completedDrillIds).toEqual(['d1']);
+    expect(migrated.examHistory.length).toBe(1);
+    expect(migrated.bankProgress).toEqual({});
+    expect(migrated.lastBankQuestionId).toBeNull();
+    expect(migrated.studyMinutesTotal).toBe(0);
+    expect(migrated.guidedStepByTopic).toEqual({});
+  });
+
+  it('verifies all 10 3D geometry templates including triangular_prism and parallelepiped', () => {
+    expect(GEOMETRY_TEMPLATES.length).toBe(10);
+    const ids = GEOMETRY_TEMPLATES.map((t) => t.id);
+    expect(ids).toContain('triangular_prism');
+    expect(ids).toContain('parallelepiped');
+    for (const tpl of GEOMETRY_TEMPLATES) {
+      expect(verifyTemplateGeometry(tpl).ok, `Template ${tpl.id} failed geometry check`).toBe(true);
+    }
+  });
+
+  it('verifies new Q19 double_angle and quad_sin modes independently with valid LaTeX', () => {
+    const rng = seededRng(2026);
+    for (let i = 0; i < 60; i++) {
+      const qDbl = generateGtlnQuestion(rng, 'double_angle');
+      const k = Number(qDbl.meta!.k);
+      const d = Number(qDbl.meta!.d);
+      let empMin = Infinity;
+      let empMax = -Infinity;
+      for (let s = 0; s <= 1000; s++) {
+        const x = (s / 1000) * 2 * Math.PI;
+        const y = 2 * k * Math.sin(x) * Math.cos(x) + d;
+        if (y < empMin) empMin = y;
+        if (y > empMax) empMax = y;
+      }
+      expect(Math.abs(Number(qDbl.expectedPair![0]) - empMin)).toBeLessThan(1e-2);
+      expect(Math.abs(Number(qDbl.expectedPair![1]) - empMax)).toBeLessThan(1e-2);
+      expect(validateLatexText(qDbl.prompt).errors).toEqual([]);
+      for (const step of qDbl.solutionSteps) expect(validateLatexText(step).errors).toEqual([]);
+
+      const qQuad = generateGtlnQuestion(rng, 'quad_sin');
+      const a = Number(qQuad.meta!.a);
+      const bCoef = Number(qQuad.meta!.bCoef);
+      const cCoef = Number(qQuad.meta!.cCoef);
+      const fn = String(qQuad.meta!.fn);
+      let qMin = Infinity;
+      let qMax = -Infinity;
+      for (let s = 0; s <= 1000; s++) {
+        const x = (s / 1000) * 2 * Math.PI;
+        const t = fn === 'sin' ? Math.sin(x) : Math.cos(x);
+        const y = a * t * t + bCoef * t + cCoef;
+        if (y < qMin) qMin = y;
+        if (y > qMax) qMax = y;
+      }
+      expect(Math.abs(Number(qQuad.expectedPair![0]) - qMin)).toBeLessThan(1e-2);
+      expect(Math.abs(Number(qQuad.expectedPair![1]) - qMax)).toBeLessThan(1e-2);
+      expect(validateLatexText(qQuad.prompt).errors).toEqual([]);
+      for (const step of qQuad.solutionSteps) expect(validateLatexText(step).errors).toEqual([]);
+    }
+  });
+
+  it('safely parses HTML bank fixture without eval and checks BANK_CORRECTIONS invariants', () => {
+    const sampleHtml = '<script>const D=[{"src":"Word","g":2,"i":1,"q":"Tập xác định của cos x","a":"D","r":"ℝ","flag":"","name":"Word · 2 · 1","topic":"Hàm lượng giác","auto":true}], M={};</script>';
+    const parsed = parseBankHtmlLocally(sampleHtml);
+    expect(parsed.length).toBe(1);
+    expect(parsed[0].id).toBe('word-g02-q01');
+    expect(parsed[0].verificationStatus).toBe('needs_review');
+
+    // Invalid records must never be exam-eligible
+    for (const entry of Object.values(BANK_CORRECTIONS)) {
+      if (entry.status === 'invalid') {
+        expect(entry.examEligible, `${entry.id} is invalid so must not be examEligible`).toBe(false);
+      }
+    }
+    expect(BANK_CORRECTIONS['word-g04-q10'].status).toBe('ambiguous');
+    expect(BANK_CORRECTIONS['word-g04-q10'].examEligible).toBe(false);
+    expect(BANK_CORRECTIONS['exam101-q21'].status).toBe('invalid');
+    expect(BANK_CORRECTIONS['pdf-q200'].verifiedAnswer).toContain('237');
   });
 });
