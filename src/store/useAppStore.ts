@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { clampSelfScore, gradeExamSession } from '../math/examGrading';
 import {
   AppState,
   ErrorTag,
@@ -19,13 +20,16 @@ const emptyTopicStat = (): TopicStat => ({
   correct: 0,
   streakNoHint: 0,
   distinctCorrectHashes: [],
+  rollingQualifyingHashes: [],
   mastered: false,
+  needsReview: false,
   completedDrillIds: [],
+  subTypeStats: {},
 });
 
 export function createInitialState(): AppState {
   return {
-    version: 1,
+    version: 2,
     onboardingDone: false,
     selectedTrack: 'tu-dau',
     warmupCompleted: false,
@@ -56,6 +60,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+/** Safe migration from v1 to v2 preserving all valid student progress. */
 export function sanitizeState(raw: unknown): AppState {
   const base = createInitialState();
   if (!isPlainObject(raw)) return base;
@@ -66,6 +71,7 @@ export function sanitizeState(raw: unknown): AppState {
 
   const next: AppState = {
     ...base,
+    version: 2,
     onboardingDone: Boolean(raw.onboardingDone),
     selectedTrack: validTracks.includes(raw.selectedTrack as TrackId) ? (raw.selectedTrack as TrackId) : 'tu-dau',
     warmupCompleted: Boolean(raw.warmupCompleted),
@@ -79,10 +85,24 @@ export function sanitizeState(raw: unknown): AppState {
       : {},
     flashcardKnown: isPlainObject(raw.flashcardKnown) ? (raw.flashcardKnown as Record<string, boolean>) : {},
     errorLog: Array.isArray(raw.errorLog) ? (raw.errorLog as MistakeEntry[]).slice(0, 200) : [],
-    activeExam: isPlainObject(raw.activeExam) && Array.isArray(raw.activeExam.questions)
-      ? (raw.activeExam as unknown as ExamSession)
-      : null,
-    examHistory: Array.isArray(raw.examHistory) ? (raw.examHistory as ExamHistoryItem[]).slice(0, 40) : [],
+    activeExam:
+      isPlainObject(raw.activeExam) && Array.isArray(raw.activeExam.questions)
+        ? (raw.activeExam as unknown as ExamSession)
+        : null,
+    examHistory: Array.isArray(raw.examHistory)
+      ? (raw.examHistory as Record<string, unknown>[]).slice(0, 40).map((h) => ({
+          examId: typeof h.examId === 'string' ? h.examId : `hist-${Date.now()}`,
+          title: typeof h.title === 'string' ? h.title : 'Đề thi thử',
+          submittedAt: typeof h.submittedAt === 'number' ? h.submittedAt : Date.now(),
+          autoScore: typeof h.autoScore === 'number' ? Math.max(0, Math.min(7, h.autoScore)) : 0,
+          autoMax: 7,
+          selfScore: typeof h.selfScore === 'number' ? Math.max(0, Math.min(3, h.selfScore)) : null,
+          selfMax: 3,
+          allEssaysGraded: Boolean(h.allEssaysGraded),
+          totalScore: typeof h.totalScore === 'number' ? Math.max(0, Math.min(10, h.totalScore)) : null,
+          part2ScoringMode: h.part2ScoringMode === 'moet' ? 'moet' : 'linear',
+        }))
+      : [],
   };
 
   if (isPlainObject(raw.lastVisited)) {
@@ -101,16 +121,25 @@ export function sanitizeState(raw: unknown): AppState {
         const distinct = Array.isArray(s.distinctCorrectHashes)
           ? s.distinctCorrectHashes.filter((x): x is string => typeof x === 'string')
           : [];
-        const streak = typeof s.streakNoHint === 'number' ? Math.max(0, Math.trunc(s.streakNoHint)) : 0;
+        const rolling = Array.isArray(s.rollingQualifyingHashes)
+          ? s.rollingQualifyingHashes.filter((x): x is string => typeof x === 'string')
+          : [];
+        const streak = rolling.length > 0 ? rolling.length : (typeof s.streakNoHint === 'number' ? Math.max(0, Math.trunc(s.streakNoHint)) : 0);
+        const subTypeStats = isPlainObject(s.subTypeStats)
+          ? (s.subTypeStats as TopicStat['subTypeStats'])
+          : {};
         next.topicStats[id] = {
           attempts: typeof s.attempts === 'number' ? Math.max(0, Math.trunc(s.attempts)) : 0,
           correct: typeof s.correct === 'number' ? Math.max(0, Math.trunc(s.correct)) : 0,
-          streakNoHint: streak,
+          streakNoHint: Math.min(3, streak),
           distinctCorrectHashes: distinct,
-          mastered: streak >= 3 && distinct.length >= 3 ? true : Boolean(s.mastered),
+          rollingQualifyingHashes: rolling.slice(-3),
+          mastered: Boolean(s.mastered) || rolling.length >= 3,
+          needsReview: Boolean(s.needsReview),
           completedDrillIds: Array.isArray(s.completedDrillIds)
             ? s.completedDrillIds.filter((x): x is string => typeof x === 'string')
             : [],
+          subTypeStats,
         };
       }
     }
@@ -127,6 +156,27 @@ function loadState(): AppState {
   } catch {
     return createInitialState();
   }
+}
+
+function syncHistoryWithSession(history: ExamHistoryItem[], session: ExamSession): ExamHistoryItem[] {
+  const graded = gradeExamSession(session);
+  const updated: ExamHistoryItem = {
+    examId: session.examId,
+    title: session.title,
+    submittedAt: session.submittedAt ?? Date.now(),
+    autoScore: graded.autoScore,
+    autoMax: 7,
+    selfScore: graded.selfScore,
+    selfMax: 3,
+    allEssaysGraded: graded.allEssaysGraded,
+    totalScore: graded.totalScore,
+    part2ScoringMode: session.part2ScoringMode,
+  };
+  const idx = history.findIndex((h) => h.examId === session.examId);
+  if (idx === -1) return [updated, ...history].slice(0, 30);
+  const copy = [...history];
+  copy[idx] = updated;
+  return copy;
 }
 
 export function useAppStore() {
@@ -190,6 +240,7 @@ export function useAppStore() {
     }));
   }, []);
 
+  /** BUG-14 FIX: Rolling 3-distinct-variant mastery window (wrong, hint, or solution reveal resets streak). */
   const recordPracticeAttempt = useCallback(
     (payload: {
       topicId: TopicId;
@@ -197,6 +248,7 @@ export function useAppStore() {
       variantHash: string;
       correct: boolean;
       usedHint: boolean;
+      revealedSolution?: boolean;
       questionSummary: string;
       userAnswer: string;
       correctAnswer: string;
@@ -205,27 +257,52 @@ export function useAppStore() {
     }) => {
       setState((prev) => {
         const cur = prev.topicStats[payload.topicId] ?? emptyTopicStat();
-        let streakNoHint = cur.streakNoHint;
-        let distinctCorrectHashes = cur.distinctCorrectHashes;
+        let rolling = [...(cur.rollingQualifyingHashes ?? [])];
+        let distinct = [...cur.distinctCorrectHashes];
+        let needsReview = cur.needsReview;
+        const usedAssist = payload.usedHint || Boolean(payload.revealedSolution);
 
-        if (payload.correct && !payload.usedHint) {
-          streakNoHint = cur.streakNoHint + 1;
-          if (!distinctCorrectHashes.includes(payload.variantHash)) {
-            distinctCorrectHashes = [...distinctCorrectHashes, payload.variantHash];
+        if (!payload.correct) {
+          rolling = [];
+          if (cur.mastered) needsReview = true;
+        } else if (usedAssist) {
+          // Hint or solution reveal breaks the qualifying streak per BUG-14 spec
+          rolling = [];
+        } else {
+          // Only advance if this exact mathematical variant is not already in the rolling window
+          if (!rolling.includes(payload.variantHash)) {
+            rolling.push(payload.variantHash);
           }
-        } else if (!payload.correct) {
-          streakNoHint = 0;
+          if (!distinct.includes(payload.variantHash)) {
+            distinct.push(payload.variantHash);
+          }
+          if (rolling.length >= 3) {
+            needsReview = false;
+          }
         }
-        // Note: if correct WITH hint, streak does not advance and mastery is not triggered
 
-        const mastered = cur.mastered || (streakNoHint >= 3 && distinctCorrectHashes.length >= 3);
+        const mastered = cur.mastered || rolling.length >= 3;
+        const streakNoHint = Math.min(3, rolling.length);
+
+        const prevSub = cur.subTypeStats[payload.groupId] ?? { attempts: 0, correct: 0 };
+        const nextSubTypeStats = {
+          ...cur.subTypeStats,
+          [payload.groupId]: {
+            attempts: prevSub.attempts + 1,
+            correct: prevSub.correct + (payload.correct ? 1 : 0),
+          },
+        };
+
         const nextStat: TopicStat = {
           ...cur,
           attempts: cur.attempts + 1,
           correct: cur.correct + (payload.correct ? 1 : 0),
           streakNoHint,
-          distinctCorrectHashes,
+          distinctCorrectHashes: distinct,
+          rollingQualifyingHashes: rolling.slice(-3),
           mastered,
+          needsReview,
+          subTypeStats: nextSubTypeStats,
         };
 
         let nextErrors = prev.errorLog;
@@ -311,7 +388,6 @@ export function useAppStore() {
     });
   }, []);
 
-  // Exam management
   const startExam = useCallback((session: ExamSession) => {
     setState((prev) => ({
       ...prev,
@@ -347,12 +423,19 @@ export function useAppStore() {
     });
   }, []);
 
+  // BUG-15 FIX: Synchronize examHistory whenever scoring mode or essay self-score changes post-submit
   const setPart2ScoringMode = useCallback((mode: 'linear' | 'moet') => {
     setState((prev) => {
       if (!prev.activeExam) return prev;
+      const updatedExam: ExamSession = { ...prev.activeExam, part2ScoringMode: mode };
+      const examHistory =
+        updatedExam.submittedAt !== null
+          ? syncHistoryWithSession(prev.examHistory, updatedExam)
+          : prev.examHistory;
       return {
         ...prev,
-        activeExam: { ...prev.activeExam, part2ScoringMode: mode },
+        activeExam: updatedExam,
+        examHistory,
       };
     });
   }, []);
@@ -360,39 +443,50 @@ export function useAppStore() {
   const setPart4SelfScore = useCallback((key: 'q19' | 'q20' | 'q21a' | 'q21b', value: number | null) => {
     setState((prev) => {
       if (!prev.activeExam) return prev;
+      const clamped = clampSelfScore(key, value);
+      const updatedExam: ExamSession = {
+        ...prev.activeExam,
+        part4SelfScores: { ...prev.activeExam.part4SelfScores, [key]: clamped },
+      };
+      const examHistory =
+        updatedExam.submittedAt !== null
+          ? syncHistoryWithSession(prev.examHistory, updatedExam)
+          : prev.examHistory;
       return {
         ...prev,
-        activeExam: {
-          ...prev.activeExam,
-          part4SelfScores: { ...prev.activeExam.part4SelfScores, [key]: value },
-        },
+        activeExam: updatedExam,
+        examHistory,
       };
     });
   }, []);
 
-  const submitExam = useCallback((historyItem?: ExamHistoryItem, mistakes?: Omit<MistakeEntry, 'id' | 'timestamp' | 'resolved'>[]) => {
-    setState((prev) => {
-      if (!prev.activeExam || prev.activeExam.submittedAt !== null) return prev;
-      const now = Date.now();
-      const updatedExam: ExamSession = {
-        ...prev.activeExam,
-        submittedAt: now,
-        loggedMistakes: true,
-      };
-      const newMistakes: MistakeEntry[] = (mistakes ?? []).map((m, i) => ({
-        ...m,
-        id: `exam-err-${now}-${i}`,
-        timestamp: now,
-        resolved: false,
-      }));
-      return {
-        ...prev,
-        activeExam: updatedExam,
-        examHistory: historyItem ? [historyItem, ...prev.examHistory].slice(0, 30) : prev.examHistory,
-        errorLog: newMistakes.length ? [...newMistakes, ...prev.errorLog].slice(0, 150) : prev.errorLog,
-      };
-    });
-  }, []);
+  const submitExam = useCallback(
+    (_historyItem?: ExamHistoryItem, mistakes?: Omit<MistakeEntry, 'id' | 'timestamp' | 'resolved'>[]) => {
+      setState((prev) => {
+        if (!prev.activeExam || prev.activeExam.submittedAt !== null) return prev;
+        const now = Date.now();
+        const updatedExam: ExamSession = {
+          ...prev.activeExam,
+          submittedAt: now,
+          loggedMistakes: true,
+        };
+        const examHistory = syncHistoryWithSession(prev.examHistory, updatedExam);
+        const newMistakes: MistakeEntry[] = (mistakes ?? []).map((m, i) => ({
+          ...m,
+          id: `exam-err-${now}-${i}`,
+          timestamp: now,
+          resolved: false,
+        }));
+        return {
+          ...prev,
+          activeExam: updatedExam,
+          examHistory,
+          errorLog: newMistakes.length ? [...newMistakes, ...prev.errorLog].slice(0, 150) : prev.errorLog,
+        };
+      });
+    },
+    []
+  );
 
   const clearActiveExam = useCallback(() => {
     setState((prev) => ({ ...prev, activeExam: null }));

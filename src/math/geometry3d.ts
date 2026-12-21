@@ -1,4 +1,4 @@
-// Exact 3D vector math and distinct scene definitions for spatial geometry.
+// Exact 3D vector math, triangle/geometry validation, and distinct scene definitions.
 // Note: Bài 1.21 uses parallelogram base D=(1,3,0), M on SA.
 //       Đề A Câu 21 uses rectangle base D=(0,3,0), M on SC.
 
@@ -19,6 +19,11 @@ export const vSub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z
 export const vScale = (a: Vec3, s: number): Vec3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
 export const vLerp = (a: Vec3, b: Vec3, t: number): Vec3 => vAdd(vScale(a, 1 - t), vScale(b, t));
 export const vMid = (a: Vec3, b: Vec3): Vec3 => vLerp(a, b, 0.5);
+export const vCentroid = (a: Vec3, b: Vec3, c: Vec3): Vec3 => ({
+  x: (a.x + b.x + c.x) / 3,
+  y: (a.y + b.y + c.y) / 3,
+  z: (a.z + b.z + c.z) / 3,
+});
 export const vDot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 export const vCross = (a: Vec3, b: Vec3): Vec3 => ({
   x: a.y * b.z - a.z * b.y,
@@ -27,9 +32,32 @@ export const vCross = (a: Vec3, b: Vec3): Vec3 => ({
 });
 export const vLen = (a: Vec3): number => Math.hypot(a.x, a.y, a.z);
 
+/** BUG-02: Strict triangle inequality validator (rejects degenerate and impossible triangles). */
+export function isValidTriangle(a: number, b: number, c: number): boolean {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) return false;
+  if (a <= 0 || b <= 0 || c <= 0) return false;
+  return a + b > c && a + c > b && b + c > a;
+}
+
+/** Check whether two non-zero 3D vectors are parallel (||a x b|| / (||a|| ||b||) < eps). */
+export function areVectorsParallel(a: Vec3, b: Vec3, eps = 1e-9): boolean {
+  const la = vLen(a);
+  const lb = vLen(b);
+  if (la < eps || lb < eps) return false;
+  return vLen(vCross(a, b)) / (la * lb) < eps;
+}
+
+/** Compute signed distance from point P to plane (A, B, C). Returns null if A, B, C are collinear. */
+export function pointToPlaneDistance(p: Vec3, a: Vec3, b: Vec3, c: Vec3): number | null {
+  const normal = vCross(vSub(b, a), vSub(c, a));
+  const ln = vLen(normal);
+  if (ln < 1e-9) return null;
+  return Math.abs(vDot(vSub(p, a), normal)) / ln;
+}
+
 export interface Camera3D {
-  yaw: number; // radians around Z axis
-  pitch: number; // radians elevation
+  yaw: number;
+  pitch: number;
   scale: number;
   cx: number;
   cy: number;
@@ -40,11 +68,9 @@ export function projectPoint(p: Vec3, cam: Camera3D): Point2 {
   const rel = vSub(p, cam.center);
   const cosY = Math.cos(cam.yaw);
   const sinY = Math.sin(cam.yaw);
-  // Rotate around Z
   const x1 = rel.x * cosY - rel.y * sinY;
   const y1 = rel.x * sinY + rel.y * cosY;
   const z1 = rel.z;
-  // Tilt camera
   const cosP = Math.cos(cam.pitch);
   const sinP = Math.sin(cam.pitch);
   const screenX = x1;
@@ -72,7 +98,7 @@ export interface FaceDef {
 }
 
 export interface Scene3DData {
-  id: 'scene_1_21' | 'scene_examA_21' | 'scene_tetra_ratio';
+  id: string;
   title: string;
   subtitle: string;
   points: Record<string, Vec3>;
@@ -89,13 +115,12 @@ export interface Scene3DData {
 export type ProofState = 'given' | 'partA' | 'partB';
 
 export function buildScene121(state: ProofState): Scene3DData {
-  // Exact spec: A=(0,0,0), B=(4,0,0), D=(1,3,0), C=B+D-A=(5,3,0), S=(1,1,4)
   const A: Vec3 = { x: 0, y: 0, z: 0 };
   const B: Vec3 = { x: 4, y: 0, z: 0 };
   const D: Vec3 = { x: 1, y: 3, z: 0 };
   const C: Vec3 = vSub(vAdd(B, D), A); // (5, 3, 0)
   const S: Vec3 = { x: 1, y: 1, z: 4 };
-  const O: Vec3 = vMid(A, C); // = mid(B, D)
+  const O: Vec3 = vMid(A, C);
   const M: Vec3 = vMid(S, A);
   const N: Vec3 = vMid(S, D);
 
@@ -151,14 +176,13 @@ export function buildScene121(state: ProofState): Scene3DData {
 }
 
 export function buildSceneExamA21(state: ProofState): Scene3DData {
-  // Exact spec for Đề A Câu 21: rectangle base D=(0,3,0), M midpoint of SC, N midpoint of SD
   const A: Vec3 = { x: 0, y: 0, z: 0 };
   const B: Vec3 = { x: 4, y: 0, z: 0 };
   const D: Vec3 = { x: 0, y: 3, z: 0 };
   const C: Vec3 = { x: 4, y: 3, z: 0 };
   const S: Vec3 = { x: 1, y: 1, z: 4 };
   const O: Vec3 = vMid(A, C);
-  const M: Vec3 = vMid(S, C); // DIFFERENT from 1.21!
+  const M: Vec3 = vMid(S, C);
   const N: Vec3 = vMid(S, D);
 
   const edges: EdgeDef[] = [

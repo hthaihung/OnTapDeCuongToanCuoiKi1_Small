@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, Maximize2, Minimize2 } from 'lucide-react';
 import { LESSONS } from '../data/lessons';
 import { generateTopicQuestion } from '../math/generators';
-import { answersEquivalent, parsePairAnswer, parseNumericAnswer } from '../math/parser';
+import { gradeAnswer } from '../math/grading';
 import { AppState, ErrorTag, FixedDrill, PracticeQuestion, TopicId } from '../types';
 import { ProvenanceBadge } from '../components/Badge';
 import { MathText } from '../components/MathText';
@@ -24,6 +24,7 @@ interface TopicsViewProps {
     variantHash: string;
     correct: boolean;
     usedHint: boolean;
+    revealedSolution?: boolean;
     questionSummary: string;
     userAnswer: string;
     correctAnswer: string;
@@ -46,19 +47,13 @@ const FixedDrillItem: React.FC<{
 
   const check = (e: React.FormEvent) => {
     e.preventDefault();
-    let ok = false;
-    if (drill.kind === 'pair' && drill.expectedPair) {
-      const pair = parsePairAnswer(`${pA}, ${pB}`);
-      const e1 = parseNumericAnswer(drill.expectedPair[0]);
-      const e2 = parseNumericAnswer(drill.expectedPair[1]);
-      if (pair && e1 !== null && e2 !== null) {
-        ok = Math.abs(pair[0] - e1) < 1e-4 && Math.abs(pair[1] - e2) < 1e-4;
-      }
-    } else {
-      ok = answersEquivalent(val, drill.expected, 1e-4);
-    }
+    // BUG-03 & BUG-09 FIX: strict typed AnswerSpec grading with independent pair inputs
+    const res =
+      drill.kind === 'pair'
+        ? gradeAnswer([pA, pB], drill.answerSpec)
+        : gradeAnswer(val, drill.answerSpec);
 
-    if (ok) {
+    if (res.correct) {
       setStatus('ok');
       setShowSol(true);
       onComplete();

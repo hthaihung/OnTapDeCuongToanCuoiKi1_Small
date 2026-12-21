@@ -317,6 +317,8 @@
 
 /* Cards & Panels */
 .panel {
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -325,6 +327,8 @@
 }
 
 .panel-muted {
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1006,6 +1010,12 @@
   color: var(--accent);
 }
 
+.q-chip.partial {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
 .q-chip.flagged::after {
   content: '';
   position: absolute;
@@ -1270,6 +1280,13 @@
   .track-grid,
   .mcq-list {
     grid-template-columns: 1fr;
+  }
+  .btn-lg {
+    white-space: normal;
+    text-align: center;
+    padding: 0.62rem 1rem;
+    font-size: 0.92rem;
+    max-width: 100%;
   }
   .icon-btn-label {
     display: none;

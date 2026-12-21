@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { computeAnalyticalTrigExtrema, evalTrigFunc } from '../../math/trigExtrema';
 import { MathText } from '../MathText';
 
 const PHASE_OPTIONS = [
@@ -42,23 +43,16 @@ export const TrigMinMaxVisualizer: React.FC = () => {
     setDomainId('all');
   };
 
-  const evalY = (x: number) => {
-    const raw = fn === 'sin' ? Math.sin(b * x + c) : Math.cos(b * x + c);
-    return a * (squared ? raw * raw : raw) + d;
-  };
+  const evalY = (x: number) => evalTrigFunc({ fn, a, b, c, d, squared, domainStart: domain.start, domainEnd: domain.end }, x);
 
   const isConstant = a === 0 || b === 0;
 
+  // BUG-11 FIX: Analytical extremum candidates instead of 0.04 sampling tolerance!
   const stats = useMemo(() => {
     const samples = 400;
     const xStart = domainId === 'sym' ? -Math.PI / 2 : -0.4;
     const xEnd = domainId === 'sym' ? Math.PI : 2 * Math.PI + 0.2;
     const plotPts: { x: number; y: number; inDomain: boolean }[] = [];
-
-    let dMin = Infinity;
-    let dMax = -Infinity;
-    let xAtMin = domain.start;
-    let xAtMax = domain.start;
 
     for (let i = 0; i <= samples; i++) {
       const x = xStart + ((xEnd - xStart) * i) / samples;
@@ -67,37 +61,21 @@ export const TrigMinMaxVisualizer: React.FC = () => {
       plotPts.push({ x, y, inDomain });
     }
 
-    if (domainId === 'all' && !isConstant) {
-      if (squared) {
-        dMin = Math.min(d, a + d);
-        dMax = Math.max(d, a + d);
-      } else {
-        dMin = d - Math.abs(a);
-        dMax = d + Math.abs(a);
-      }
-    } else if (isConstant) {
-      const v = evalY(domain.start);
-      dMin = v;
-      dMax = v;
-    }
+    const extrema = computeAnalyticalTrigExtrema({
+      fn,
+      a,
+      b,
+      c,
+      d,
+      squared,
+      domainStart: domain.start,
+      domainEnd: domain.end,
+    });
 
-    // Locate concrete attainment points inside visible domain
-    const scanN = 600;
-    for (let i = 0; i <= scanN; i++) {
-      const x = domain.start + ((domain.end - domain.start) * i) / scanN;
-      const y = evalY(x);
-      if (domainId !== 'all') {
-        if (y < dMin) { dMin = y; xAtMin = x; }
-        if (y > dMax) { dMax = y; xAtMax = x; }
-      } else {
-        if (Math.abs(y - dMin) < 0.04 && xAtMin === domain.start) xAtMin = x;
-        if (Math.abs(y - dMax) < 0.04 && xAtMax === domain.start) xAtMax = x;
-      }
-    }
-    if (domainId !== 'all') {
-      dMin = Number(dMin.toFixed(3));
-      dMax = Number(dMax.toFixed(3));
-    }
+    const dMin = extrema.minVal;
+    const dMax = extrema.maxVal;
+    const xAtMin = extrema.minPoints[0]?.x ?? domain.start;
+    const xAtMax = extrema.maxPoints[0]?.x ?? domain.start;
 
     return { plotPts, xStart, xEnd, dMin, dMax, xAtMin, xAtMax };
     // eslint-disable-next-line react-hooks/exhaustive-deps

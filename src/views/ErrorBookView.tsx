@@ -19,6 +19,7 @@ interface ErrorBookViewProps {
     variantHash: string;
     correct: boolean;
     usedHint: boolean;
+    revealedSolution?: boolean;
     questionSummary: string;
     userAnswer: string;
     correctAnswer: string;
@@ -76,9 +77,12 @@ export const ErrorBookView: React.FC<ErrorBookViewProps> = ({
               <div key={l.id} className="panel stack-xs">
                 <div className="row-between">
                   <strong>{l.shortTitle}</strong>
-                  <span className={`badge ${st.mastered ? 'badge-ok' : 'badge-suggested'}`}>
-                    {st.mastered ? 'Thành thạo' : `${st.streakNoHint}/3`}
-                  </span>
+                  <div className="row">
+                    {st.needsReview && <span className="badge badge-warn">Cần ôn lại</span>}
+                    <span className={`badge ${st.mastered ? 'badge-ok' : 'badge-suggested'}`}>
+                      {st.mastered ? 'Thành thạo' : `${st.streakNoHint}/3`}
+                    </span>
+                  </div>
                 </div>
                 <div className="progress-track">
                   <div className="progress-fill" style={{ width: `${pct}%`, background: st.mastered ? 'var(--ok)' : 'var(--accent)' }} />

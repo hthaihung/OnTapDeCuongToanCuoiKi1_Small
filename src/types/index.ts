@@ -1,3 +1,5 @@
+import { AnswerSpec } from '../math/grading';
+
 export type NavTab = 'hom-nay' | 'chuyen-de' | 'thi-thu' | 'so-loi';
 
 export type TrackId = 'tu-dau' | 'on-gap' | 'thi-thu';
@@ -17,6 +19,16 @@ export type ErrorTag =
   | 'thiếu điều kiện'
   | 'sai tỉ lệ'
   | 'đọc sai yêu cầu';
+
+export type GeometryTemplateId =
+  | 'pyramid_parallelogram'
+  | 'pyramid_rectangle'
+  | 'pyramid_trapezoid'
+  | 'tetra_midpoints'
+  | 'tetra_thales'
+  | 'pyramid_centroids'
+  | 'two_parallelograms'
+  | 'pyramid_base_center';
 
 export interface McqChoice {
   id: string;
@@ -49,13 +61,17 @@ export interface PracticeQuestion {
   pairLabels?: [string, string];
   unit?: string;
   tolerance?: number;
+  answerSpec?: AnswerSpec;
   hints: [string, string, string];
   solutionSteps: string[];
   commonPitfall: string;
-  diagnosticFn?: (raw: string | Record<string, boolean>) => { tag: ErrorTag; message: string } | null;
+  diagnosticFn?: (raw: string | [string, string] | Record<string, boolean>) => { tag: ErrorTag; message: string } | null;
   geometryScene?: 'scene_1_21' | 'scene_examA_21' | 'scene_tetra_ratio';
+  geometryTemplateId?: GeometryTemplateId;
   rubricSteps?: string[];
   maxScore?: number;
+  /** Structured mathematical parameters for independent verification tests. */
+  meta?: Record<string, number | string | boolean>;
 }
 
 export interface FixedDrill {
@@ -65,6 +81,7 @@ export interface FixedDrill {
   expected: string;
   expectedPair?: [string, string];
   pairLabels?: [string, string];
+  answerSpec: AnswerSpec;
   solution: string;
   hint: string;
   errorTag: ErrorTag;
@@ -110,13 +127,23 @@ export interface LessonContent {
   bankNotes?: string[];
 }
 
+export interface SubTypeStat {
+  attempts: number;
+  correct: number;
+}
+
 export interface TopicStat {
   attempts: number;
   correct: number;
   streakNoHint: number;
   distinctCorrectHashes: string[];
+  /** Rolling window of last consecutive distinct qualifying (no-hint, no-solution) variant hashes. */
+  rollingQualifyingHashes: string[];
   mastered: boolean;
+  /** True if student answered wrong after having achieved historical mastery. */
+  needsReview: boolean;
   completedDrillIds: string[];
+  subTypeStats: Record<string, SubTypeStat>;
 }
 
 export interface MistakeEntry {
@@ -143,7 +170,9 @@ export interface ExamQuestion {
   choices?: McqChoice[];
   tfItems?: TrueFalseItem[];
   expectedAnswer?: string;
+  unit?: string;
   tolerance?: number;
+  answerSpec?: AnswerSpec;
   solution: string;
   rubricSteps?: string[];
   subParts?: {
@@ -153,6 +182,8 @@ export interface ExamQuestion {
     solution: string;
   }[];
   geometryScene?: 'scene_examA_21';
+  geometryTemplateId?: GeometryTemplateId;
+  meta?: Record<string, number | string | boolean>;
 }
 
 export type ExamAnswerValue = string | Record<string, boolean>;
@@ -185,6 +216,8 @@ export interface ExamHistoryItem {
   autoMax: number;
   selfScore: number | null;
   selfMax: number;
+  allEssaysGraded: boolean;
+  totalScore: number | null;
   part2ScoringMode: 'linear' | 'moet';
 }
 

@@ -240,6 +240,7 @@ export const EXAM_A_QUESTIONS: ExamQuestion[] = [
     maxScore: 0.5,
     prompt: 'Phương trình $\\sin(3x) = 0$ có bao nhiêu nghiệm trên $[0, 2\\pi)$?',
     expectedAnswer: '6',
+    answerSpec: { type: 'exact_integer', value: 6 },
     solution: '$x = k\\pi/3$, $0 \\le k < 6$. Nhận $k = 0, 1, 2, 3, 4, 5 \\Rightarrow 6$ nghiệm.',
   },
   {
@@ -251,6 +252,7 @@ export const EXAM_A_QUESTIONS: ExamQuestion[] = [
     maxScore: 0.5,
     prompt: 'Cho $f(x) = \\dfrac{x^2 - 4}{x - 2}$ khi $x \\ne 2$ và $f(2) = m^2 - 3m$. Tính tổng các giá trị thực của $m$ để hàm liên tục tại $2$.',
     expectedAnswer: '3',
+    answerSpec: { type: 'exact_integer', value: 3 },
     solution: 'Giới hạn bằng $4$. Giải $m^2 - 3m - 4 = 0$ được $m = 4, -1$; tổng bằng $3$.',
   },
   {
@@ -262,6 +264,8 @@ export const EXAM_A_QUESTIONS: ExamQuestion[] = [
     maxScore: 0.5,
     prompt: 'Một máy giá 500 triệu đồng, mỗi năm giảm 20% so với giá trị đầu năm. Sau 3 năm máy còn bao nhiêu triệu đồng?',
     expectedAnswer: '256',
+    unit: 'triệu đồng',
+    answerSpec: { type: 'exact_integer', value: 256, unit: 'triệu đồng' },
     solution: '$500(0{,}8)^3 = 256$ triệu đồng.',
   },
   {
@@ -273,6 +277,8 @@ export const EXAM_A_QUESTIONS: ExamQuestion[] = [
     maxScore: 0.5,
     prompt: 'Hình chóp $S.ABCD$ có đáy là hình thang $AB \\parallel CD$, $AB = 18$ cm. $M, N$ trên $SA, SB$ sao cho $SM = 2MA$ và $SN = 2NB$. Tính chu vi tam giác $SMN$ nếu $SA = 15$ cm, $SB = 12$ cm.',
     expectedAnswer: '30',
+    unit: 'cm',
+    answerSpec: { type: 'exact_integer', value: 30, unit: 'cm' },
     solution: 'Tỉ số từ $S$ bằng $2/3$ nên $MN = 12$, $SM = 10$, $SN = 8$. Chu vi bằng $12 + 10 + 8 = 30$ cm.',
   },
 
@@ -317,6 +323,7 @@ export const EXAM_A_QUESTIONS: ExamQuestion[] = [
     topicId: 'geom',
     maxScore: 1,
     geometryScene: 'scene_examA_21',
+    geometryTemplateId: 'pyramid_rectangle',
     prompt: 'Cho hình chóp $S.ABCD$ có đáy là hình chữ nhật tâm $O$. Gọi $M, N$ lần lượt là trung điểm $SC, SD$.\n- a. Chứng minh $OM \\parallel (SAD)$.\n- b. Chứng minh $(OMN) \\parallel (SAB)$.',
     solution: 'a) $OM \\parallel SA$ trong $\\triangle SCA$, $SA \\subset (SAD)$, $O \\notin (SAD)$ nên $OM \\parallel (SAD)$. b) $MN \\parallel CD \\parallel AB$ và $OM \\parallel SA$; hai đường $OM, MN$ cắt nhau tại $M$ nên $(OMN) \\parallel (SAB)$.',
     subParts: [

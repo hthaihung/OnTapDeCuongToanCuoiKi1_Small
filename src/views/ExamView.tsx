@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Clock, Flag, RefreshCw, Send } from 'lucide-react';
 import { EXAM_A_QUESTIONS } from '../data/examA';
+import { getQuestionCompletion, gradeExamSession } from '../math/examGrading';
 import { generateVariantExam } from '../math/generators';
-import { answersEquivalent } from '../math/parser';
 import { AppState, ExamAnswerValue, ExamHistoryItem, ExamQuestion, ExamSession, MistakeEntry } from '../types';
 import { ProvenanceBadge } from '../components/Badge';
 import { MathText } from '../components/MathText';
@@ -27,58 +27,6 @@ function formatTimer(ms: number): string {
   const m = Math.floor(safe / 60);
   const s = safe % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function gradeTfQuestion(q: ExamQuestion, ans: ExamAnswerValue | undefined, mode: 'linear' | 'moet'): {
-  score: number;
-  rightCount: number;
-} {
-  const map = typeof ans === 'object' && ans ? ans : {};
-  const items = q.tfItems ?? [];
-  const rightCount = items.filter((it) => map[it.id] === it.answer).length;
-  if (mode === 'moet') {
-    const table = [0, 0.1, 0.25, 0.5, 1];
-    return { score: table[rightCount] ?? 0, rightCount };
-  }
-  return { score: Number((rightCount * 0.25).toFixed(2)), rightCount };
-}
-
-function isQuestionAnswered(q: ExamQuestion, ans: ExamAnswerValue | undefined): boolean {
-  if (ans === undefined) return false;
-  if (q.kind === 'tf') {
-    const m = typeof ans === 'object' ? ans : {};
-    return Object.keys(m).length > 0;
-  }
-  return String(ans).trim().length > 0;
-}
-
-function evaluateAutoScore(session: ExamSession): {
-  autoScore: number;
-  details: Record<string, { correct: boolean; score: number; rightCount?: number }>;
-} {
-  let total = 0;
-  const details: Record<string, { correct: boolean; score: number; rightCount?: number }> = {};
-
-  for (const q of session.questions) {
-    const ans = session.answers[q.id];
-    if (q.part === 1) {
-      const picked = q.choices?.find((c) => c.id === ans);
-      const ok = Boolean(picked?.correct);
-      const sc = ok ? 0.25 : 0;
-      total += sc;
-      details[q.id] = { correct: ok, score: sc };
-    } else if (q.part === 2) {
-      const { score, rightCount } = gradeTfQuestion(q, ans, session.part2ScoringMode);
-      total += score;
-      details[q.id] = { correct: rightCount === 4, score, rightCount };
-    } else if (q.part === 3) {
-      const ok = typeof ans === 'string' && ans.trim() !== '' && answersEquivalent(ans, q.expectedAnswer ?? '', q.tolerance ?? 0.01);
-      const sc = ok ? 0.5 : 0;
-      total += sc;
-      details[q.id] = { correct: ok, score: sc };
-    }
-  }
-  return { autoScore: Number(total.toFixed(2)), details };
 }
 
 export const ExamView: React.FC<ExamViewProps> = ({
@@ -108,11 +56,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const remainingMs = session ? Math.max(0, session.deadlineAt - now) : EXAM_DURATION_MS;
 
   const doSubmit = (sess: ExamSession) => {
-    const { autoScore, details } = evaluateAutoScore(sess);
+    const graded = gradeExamSession(sess);
     const mistakes: Omit<MistakeEntry, 'id' | 'timestamp' | 'resolved'>[] = [];
     for (const q of sess.questions) {
       if (q.part === 4) continue;
-      if (!details[q.id]?.correct) {
+      if (!graded.details[q.id]?.correct) {
         let correctText = q.expectedAnswer ?? '';
         if (q.kind === 'mcq') correctText = q.choices?.find((c) => c.correct)?.label ?? '';
         if (q.kind === 'tf') correctText = (q.tfItems ?? []).map((i) => `${i.id}:${i.answer ? 'Đ' : 'S'}`).join(', ');
@@ -132,10 +80,12 @@ export const ExamView: React.FC<ExamViewProps> = ({
       examId: sess.examId,
       title: sess.title,
       submittedAt: Date.now(),
-      autoScore,
+      autoScore: graded.autoScore,
       autoMax: 7,
-      selfScore: null,
+      selfScore: graded.selfScore,
       selfMax: 3,
+      allEssaysGraded: graded.allEssaysGraded,
+      totalScore: graded.totalScore,
       part2ScoringMode: sess.part2ScoringMode,
     };
     setConfirmSubmit(false);
@@ -150,7 +100,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, isRunning, session?.deadlineAt]);
 
-  const graded = useMemo(() => (session ? evaluateAutoScore(session) : null), [session]);
+  const graded = useMemo(() => (session ? gradeExamSession(session) : null), [session]);
 
   const startNew = (kind: 'examA' | 'variant') => {
     const startedAt = Date.now();
@@ -172,7 +122,6 @@ export const ExamView: React.FC<ExamViewProps> = ({
     setReviewOnlyWrong(false);
   };
 
-  // Start Screen
   if (!session) {
     return (
       <div className="stack-lg">
@@ -199,7 +148,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
             <div className="panel-muted stack-sm">
               <strong>Đề luyện mới · Đổi số tự động</strong>
               <p className="text-sm muted">
-                Sinh đề 21 câu tương đương với số liệu mới để kiểm tra khả năng tự giải chống học thuộc.
+                Sinh đề 21 câu tương đương với số liệu mới và 8 mẫu hình học không gian khác nhau để chống học thuộc.
               </p>
               <button type="button" className="btn btn-secondary" onClick={() => startNew('variant')}>
                 <RefreshCw size={15} /> Tạo đề đổi số mới
@@ -211,14 +160,18 @@ export const ExamView: React.FC<ExamViewProps> = ({
         {state.examHistory.length > 0 && (
           <div className="panel stack-sm">
             <h3>Lịch sử bài thi luyện tập</h3>
-            <p className="text-xs subtle">Lưu ý: Đây là điểm luyện tập tự theo dõi, không phải điểm chính thức.</p>
+            <p className="text-xs subtle">
+              Lưu ý: Đây là điểm luyện tập tự theo dõi, không phải quy định chấm chính thức của trường.
+            </p>
             <div className="lesson-table-wrap">
               <table className="lesson-table">
                 <thead>
                   <tr>
                     <th>Đề thi</th>
                     <th>Thời gian nộp</th>
-                    <th className="num">Điểm chấm tự động</th>
+                    <th className="num">Tự động (/7)</th>
+                    <th className="num">Tự luận (/3)</th>
+                    <th className="num">Tổng (/10)</th>
                     <th className="num">Quy tắc Đ/S</th>
                   </tr>
                 </thead>
@@ -227,7 +180,17 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     <tr key={h.examId}>
                       <td><strong>{h.title}</strong></td>
                       <td className="text-xs muted">{new Date(h.submittedAt).toLocaleString('vi-VN')}</td>
-                      <td className="num"><strong>{String(h.autoScore).replace('.', ',')} / {h.autoMax}</strong></td>
+                      <td className="num"><strong>{String(h.autoScore).replace('.', ',')}</strong></td>
+                      <td className="num text-xs">
+                        {h.selfScore === null
+                          ? 'Chưa chấm'
+                          : `${String(h.selfScore).replace('.', ',')}${h.allEssaysGraded ? '' : ' (tạm)'}`}
+                      </td>
+                      <td className="num">
+                        {h.totalScore === null
+                          ? '—'
+                          : `${String(h.totalScore).replace('.', ',')}${h.allEssaysGraded ? '' : '*'}`}
+                      </td>
                       <td className="num text-xs">{h.part2ScoringMode === 'linear' ? '0,25/ý' : 'Bậc thang'}</td>
                     </tr>
                   ))}
@@ -245,26 +208,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const warn10 = isRunning && minsLeft <= 10 && minsLeft > 2;
   const warn2 = isRunning && minsLeft <= 2;
 
-  const selfSum =
-    session.part4SelfScores.q19 !== null ||
-    session.part4SelfScores.q20 !== null ||
-    session.part4SelfScores.q21a !== null ||
-    session.part4SelfScores.q21b !== null
-      ? Number(
-          (
-            (session.part4SelfScores.q19 ?? 0) +
-            (session.part4SelfScores.q20 ?? 0) +
-            (session.part4SelfScores.q21a ?? 0) +
-            (session.part4SelfScores.q21b ?? 0)
-          ).toFixed(2)
-        )
-      : null;
-
-  const allSelfGraded =
-    session.part4SelfScores.q19 !== null &&
-    session.part4SelfScores.q20 !== null &&
-    session.part4SelfScores.q21a !== null &&
-    session.part4SelfScores.q21b !== null;
+  // BUG-13: classify unanswered / partial / completed
+  const completionByQ = session.questions.map((q) => ({
+    number: q.number,
+    status: getQuestionCompletion(q, session.answers[q.id]),
+  }));
+  const completedCount = completionByQ.filter((x) => x.status === 'completed').length;
+  const incompleteList = completionByQ.filter((x) => x.status !== 'completed');
 
   const shownQuestions =
     submitted && reviewOnlyWrong && graded
@@ -273,7 +223,6 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
   return (
     <div className="stack-md">
-      {/* Sticky Exam Status Bar */}
       <div className="exam-bar">
         <div className="row-wrap">
           <strong>{session.title}</strong>
@@ -301,11 +250,10 @@ export const ExamView: React.FC<ExamViewProps> = ({
         </div>
       </div>
 
-      {/* Time alerts */}
       {warn10 && (
         <div className="callout callout-warn row" role="alert">
           <AlertTriangle size={16} />
-          <strong>Cảnh báo: còn dưới 10 phút!</strong> Hãy rà lại dấu, điều kiện và câu bỏ trống.
+          <strong>Cảnh báo: còn dưới 10 phút!</strong> Hãy rà lại dấu, điều kiện và các câu chưa hoàn tất.
         </div>
       )}
       {warn2 && (
@@ -315,13 +263,14 @@ export const ExamView: React.FC<ExamViewProps> = ({
         </div>
       )}
 
-      {/* Post-submission Score Breakdown */}
       {submitted && graded && (
         <section className="panel stack-md">
           <div className="row-between">
             <div>
               <h2>Kết quả luyện tập</h2>
-              <p className="text-xs muted">Điểm luyện tập tự theo dõi — KHÔNG phải điểm thi chính thức.</p>
+              <p className="text-xs muted">
+                Điểm luyện tập tự theo dõi — giả định tính điểm KHÔNG phải quy định chính thức của trường.
+              </p>
             </div>
             <div className="row-wrap">
               <span className="text-xs muted">Cách tính Đúng/Sai:</span>
@@ -352,27 +301,35 @@ export const ExamView: React.FC<ExamViewProps> = ({
               </div>
               <span className="text-xs subtle">
                 {session.part2ScoringMode === 'linear'
-                  ? 'Giả định mặc định: 0,25đ mỗi ý Đ/S đúng'
+                  ? 'Giả định luyện: 0,25đ mỗi ý Đ/S đúng'
                   : 'Giả định bậc thang: 1→0,1 · 2→0,25 · 3→0,5 · 4→1'}
               </span>
             </div>
             <div className="score-tile">
               <span className="text-xs muted">Phần IV (Tự đánh giá đối chiếu)</span>
               <div className="score-value" style={{ color: 'var(--graph)' }}>
-                {selfSum === null ? '— / 3' : `${String(selfSum).replace('.', ',')} / 3`}
+                {graded.selfScore === null ? '— / 3' : `${String(graded.selfScore).replace('.', ',')} / 3`}
               </div>
               <span className="text-xs subtle">
-                {allSelfGraded ? 'Đã tự chấm đủ 4 mục tự luận' : 'Chưa tự chấm đủ — hãy đối chiếu bên dưới'}
+                {graded.allEssaysGraded
+                  ? 'Đã tự chấm đủ 4 mục tự luận'
+                  : 'Chưa chấm xong — các mục bỏ trống không bị tính là 0'}
               </span>
             </div>
             <div className="score-tile">
-              <span className="text-xs muted">Tổng điểm luyện (tạm tính)</span>
+              <span className="text-xs muted">
+                {graded.allEssaysGraded ? 'Tổng điểm luyện tập' : 'Tổng điểm luyện (tạm tính)'}
+              </span>
               <div className="score-value">
-                {selfSum === null
+                {graded.totalScore === null
                   ? '—'
-                  : `${String(Number((graded.autoScore + selfSum).toFixed(2))).replace('.', ',')} / 10`}
+                  : `${String(graded.totalScore).replace('.', ',')} / 10`}
               </div>
-              <span className="text-xs subtle">Chỉ cộng khi em đã đối chiếu phần tự luận</span>
+              <span className="text-xs subtle">
+                {graded.allEssaysGraded
+                  ? 'Đã đồng bộ vào lịch sử thi thử'
+                  : 'Chỉ hoàn tất khi em đã tự chấm đủ 4 mục tự luận'}
+              </span>
             </div>
           </div>
 
@@ -389,13 +346,13 @@ export const ExamView: React.FC<ExamViewProps> = ({
         </section>
       )}
 
-      {/* Main Exam Layout */}
       <div className="exam-layout">
         <div className="stack-md">
           {shownQuestions.map((q) => {
             const ans = session.answers[q.id];
             const flagged = Boolean(session.flags[q.id]);
             const det = submitted && graded ? graded.details[q.id] : undefined;
+            const completion = getQuestionCompletion(q, ans);
 
             return (
               <section
@@ -419,6 +376,9 @@ export const ExamView: React.FC<ExamViewProps> = ({
                     <span className="badge badge-suggested">
                       Phần {['I', 'II', 'III', 'IV'][q.part - 1]} · {String(q.maxScore).replace('.', ',')} điểm
                     </span>
+                    {!submitted && completion === 'partial' && (
+                      <span className="badge badge-warn">Đang làm dở</span>
+                    )}
                     {submitted && q.part !== 4 && (
                       <span className={`badge ${det?.correct ? 'badge-ok' : 'badge-err'}`}>
                         {q.part === 2
@@ -442,16 +402,15 @@ export const ExamView: React.FC<ExamViewProps> = ({
 
                 <div><MathText text={q.prompt} /></div>
 
-                {/* Distinct geometry figure for Đề A Câu 21 (rectangle base, M on SC) */}
-                {q.geometryScene === 'scene_examA_21' && (
+                {(q.geometryTemplateId || q.geometryScene === 'scene_examA_21') && (
                   <Geometry3DVisualizer
+                    templateId={q.geometryTemplateId}
                     defaultScene="scene_examA_21"
                     allowSceneSwitch={false}
                     examMode={!submitted}
                   />
                 )}
 
-                {/* Answer controls */}
                 {q.kind === 'mcq' && q.choices && (
                   <div className="mcq-list">
                     {q.choices.map((ch, idx) => {
@@ -518,16 +477,19 @@ export const ExamView: React.FC<ExamViewProps> = ({
                 )}
 
                 {q.kind === 'short' && (
-                  <input
-                    type="text"
-                    className="input"
-                    style={{ maxWidth: 260 }}
-                    disabled={submitted}
-                    value={typeof ans === 'string' ? ans : ''}
-                    onChange={(e) => onUpdateAnswer(q.id, e.target.value)}
-                    placeholder="Nhập đáp án ngắn..."
-                    aria-label={`Đáp án câu ${q.number}`}
-                  />
+                  <div className="row">
+                    <input
+                      type="text"
+                      className="input"
+                      style={{ maxWidth: 260 }}
+                      disabled={submitted}
+                      value={typeof ans === 'string' ? ans : ''}
+                      onChange={(e) => onUpdateAnswer(q.id, e.target.value)}
+                      placeholder="Nhập đáp án chính xác..."
+                      aria-label={`Đáp án câu ${q.number}`}
+                    />
+                    {q.unit && <span className="text-xs muted">{q.unit}</span>}
+                  </div>
                 )}
 
                 {q.kind === 'essay' && (
@@ -543,7 +505,6 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   </div>
                 )}
 
-                {/* Unlocked solution ONLY after submission */}
                 {submitted && (
                   <div className="panel-muted stack-xs">
                     <div className="row-between">
@@ -558,9 +519,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
                         </button>
                       )}
                     </div>
+                    {det?.reason && !det.correct && (
+                      <p className="text-xs" style={{ color: 'var(--warn)', fontWeight: 600 }}>{det.reason}</p>
+                    )}
                     <div className="text-sm"><MathText text={q.solution} /></div>
 
-                    {/* Part IV explicit self-grading (never auto-awarded) */}
                     {q.part === 4 && !q.subParts && (
                       <div className="stack-xs" style={{ marginTop: '0.4rem' }}>
                         {q.rubricSteps && (
@@ -571,7 +534,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                           </ul>
                         )}
                         <div className="row-wrap">
-                          <span className="text-xs"><strong>Tự chấm câu {q.number}:</strong></span>
+                          <span className="text-xs"><strong>Tự chấm câu {q.number} (0–1đ):</strong></span>
                           {[0, 0.25, 0.5, 0.75, 1].map((sc) => {
                             const key = q.number === '19' ? 'q19' : 'q20';
                             const cur = session.part4SelfScores[key];
@@ -622,23 +585,23 @@ export const ExamView: React.FC<ExamViewProps> = ({
           })}
         </div>
 
-        {/* Question Jump Map */}
         <aside className="exam-map panel stack-sm">
           <div className="row-between">
             <strong className="text-sm">Bản đồ câu hỏi</strong>
             <span className="text-xs muted tabular">
-              {session.questions.filter((q) => isQuestionAnswered(q, session.answers[q.id])).length}/{session.questions.length}
+              {completedCount}/{session.questions.length} hoàn tất
             </span>
           </div>
           <div className="q-grid">
             {session.questions.map((q) => {
-              const answered = isQuestionAnswered(q, session.answers[q.id]);
+              const status = getQuestionCompletion(q, session.answers[q.id]);
               const flagged = Boolean(session.flags[q.id]);
               let cls = 'q-chip';
               if (submitted && graded && q.part !== 4) {
                 cls += graded.details[q.id]?.correct ? ' correct' : ' wrong';
               } else {
-                if (answered) cls += ' answered';
+                if (status === 'completed') cls += ' answered';
+                else if (status === 'partial') cls += ' partial';
                 if (flagged) cls += ' flagged';
               }
               return (
@@ -646,6 +609,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
                   key={q.id}
                   type="button"
                   className={cls}
+                  title={status === 'partial' ? `Câu ${q.number}: đang làm dở` : undefined}
                   onClick={() => {
                     document.getElementById(`exam-q-${q.number}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }}
@@ -663,11 +627,20 @@ export const ExamView: React.FC<ExamViewProps> = ({
         </aside>
       </div>
 
-      {/* Confirm Submit Modal */}
       {confirmSubmit && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Xác nhận nộp bài">
           <div className="modal-panel stack-md">
             <h3>Xác nhận nộp bài?</h3>
+            {incompleteList.length > 0 && (
+              <div className="callout callout-warn text-sm stack-xs">
+                <strong>Còn {incompleteList.length} câu chưa hoàn tất:</strong>
+                <p>
+                  {incompleteList
+                    .map((x) => `Câu ${x.number}${x.status === 'partial' ? ' (đang làm dở)' : ''}`)
+                    .join(', ')}
+                </p>
+              </div>
+            )}
             <p className="text-sm muted">
               Sau khi nộp, hệ thống sẽ khóa bài làm, chấm tự động Phần I–III và mở hướng dẫn giải Phần IV để em tự đối chiếu.
             </p>

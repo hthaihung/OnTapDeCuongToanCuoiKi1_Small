@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { GeometryTemplateId } from '../../types';
 import {
   Camera3D,
   ProofState,
@@ -8,9 +9,11 @@ import {
   buildSceneTetraRatio,
   projectPoint,
 } from '../../math/geometry3d';
+import { GEOMETRY_TEMPLATE_MAP } from '../../math/geometryTemplates';
 
 interface Geometry3DVisualizerProps {
   defaultScene?: 'scene_1_21' | 'scene_examA_21' | 'scene_tetra_ratio';
+  templateId?: GeometryTemplateId;
   allowSceneSwitch?: boolean;
   examMode?: boolean;
 }
@@ -23,6 +26,7 @@ const RATIO_OPTIONS = [
 
 export const Geometry3DVisualizer: React.FC<Geometry3DVisualizerProps> = ({
   defaultScene = 'scene_1_21',
+  templateId,
   allowSceneSwitch = true,
   examMode = false,
 }) => {
@@ -34,10 +38,13 @@ export const Geometry3DVisualizer: React.FC<Geometry3DVisualizerProps> = ({
   const effectiveProofState: ProofState = examMode ? 'given' : proofState;
 
   const scene = useMemo(() => {
+    if (templateId && GEOMETRY_TEMPLATE_MAP[templateId]) {
+      return GEOMETRY_TEMPLATE_MAP[templateId].buildScene(effectiveProofState);
+    }
     if (sceneId === 'scene_examA_21') return buildSceneExamA21(effectiveProofState);
     if (sceneId === 'scene_tetra_ratio') return buildSceneTetraRatio(tetraRatio, mismatchTrap);
     return buildScene121(effectiveProofState);
-  }, [sceneId, effectiveProofState, tetraRatio, mismatchTrap]);
+  }, [templateId, sceneId, effectiveProofState, tetraRatio, mismatchTrap]);
 
   const [yaw, setYaw] = useState(scene.defaultYaw);
   const [pitch, setPitch] = useState(scene.defaultPitch);

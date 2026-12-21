@@ -12,6 +12,7 @@ interface PracticeCardProps {
   onAttempt: (payload: {
     correct: boolean;
     usedHint: boolean;
+    revealedSolution: boolean;
     userAnswer: string;
     correctAnswer: string;
     errorTag?: ErrorTag;
@@ -34,8 +35,10 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
   const [hintLevel, setHintLevel] = useState(0);
   const [status, setStatus] = useState<'idle' | 'wrong' | 'correct'>('idle');
   const [attemptsOnCard, setAttemptsOnCard] = useState(0);
+  const [recordedCorrect, setRecordedCorrect] = useState(false);
   const [diag, setDiag] = useState<{ tag: ErrorTag; message: string } | null>(null);
   const [showSolution, setShowSolution] = useState(false);
+  const [everRevealedSolution, setEverRevealedSolution] = useState(false);
 
   useEffect(() => {
     setInput('');
@@ -45,18 +48,24 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
     setHintLevel(0);
     setStatus('idle');
     setAttemptsOnCard(0);
+    setRecordedCorrect(false);
     setDiag(null);
     setShowSolution(false);
+    setEverRevealedSolution(false);
   }, [question.id]);
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    let userRaw: string | Record<string, boolean> = input;
+    // Prevent double submission from inflating mastery/stats
+    if (recordedCorrect) return;
+
+    let userRaw: string | [string, string] | Record<string, boolean> = input;
     let userDisplay = input;
     let correctDisplay = question.expectedAnswer ?? '';
 
     if (question.kind === 'pair') {
-      userRaw = `${pairA}, ${pairB}`;
+      // BUG-09 FIX: Pass independent pair array (never comma-joined string)
+      userRaw = [pairA, pairB];
       userDisplay = `(${pairA || '?'}, ${pairB || '?'})`;
       correctDisplay = `(${(question.expectedPair ?? ['', '']).join(', ')})`;
     } else if (question.kind === 'tf') {
@@ -77,11 +86,13 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
 
     if (res.correct) {
       setStatus('correct');
+      setRecordedCorrect(true);
       setDiag(null);
       setShowSolution(true);
       onAttempt({
         correct: true,
-        usedHint: hintLevel > 0 || showSolution,
+        usedHint: hintLevel > 0,
+        revealedSolution: everRevealedSolution,
         userAnswer: userDisplay,
         correctAnswer: correctDisplay,
       });
@@ -91,6 +102,7 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
       onAttempt({
         correct: false,
         usedHint: hintLevel > 0,
+        revealedSolution: everRevealedSolution,
         userAnswer: userDisplay,
         correctAnswer: correctDisplay,
         errorTag: res.diagnostic?.tag,
@@ -113,13 +125,16 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
           {question.provenance && <ProvenanceBadge label={question.provenance} />}
         </div>
         {stat && (
-          <div className="row" title="Đúng 3 biến thể khác nhau liên tiếp không mở gợi ý để đạt thành thạo">
+          <div className="row" title="Đúng 3 biến thể khác nhau liên tiếp không mở gợi ý hoặc lời giải để đạt thành thạo">
+            {stat.needsReview && (
+              <span className="badge badge-warn">Cần ôn lại</span>
+            )}
             <span className="text-xs muted tabular">
               {stat.mastered ? 'Thành thạo' : `Chuỗi ${streak}/3`}
             </span>
             <span className="streak-dots" aria-hidden="true">
               {[0, 1, 2].map((i) => (
-                <span key={i} className={`streak-dot ${stat.mastered || i < streak ? 'filled' : ''}`} />
+                <span key={i} className={`streak-dot ${stat.mastered && !stat.needsReview || i < streak ? 'filled' : ''}`} />
               ))}
             </span>
           </div>
@@ -212,7 +227,7 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
                 setInput(e.target.value);
                 if (status === 'wrong') setStatus('idle');
               }}
-              placeholder="Nhập đáp án (hỗ trợ dấu phẩy, chấm, phân số, pi/8)..."
+              placeholder="Nhập đáp án (hỗ trợ dấu phẩy, chấm, phân số, √, π hoặc pi)..."
               disabled={status === 'correct'}
               aria-label="Nhập đáp án"
             />
@@ -233,7 +248,7 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
                   if (status === 'wrong') setStatus('idle');
                 }}
                 disabled={status === 'correct'}
-                placeholder="VD: -3"
+                placeholder="Nhập giá trị thứ nhất"
               />
             </label>
             <label className="row text-sm" style={{ flex: '1 1 130px' }}>
@@ -247,7 +262,7 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
                   if (status === 'wrong') setStatus('idle');
                 }}
                 disabled={status === 'correct'}
-                placeholder="VD: 5"
+                placeholder="Nhập giá trị thứ hai"
               />
             </label>
           </div>
@@ -273,7 +288,13 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => setShowSolution((s) => !s)}
+                onClick={() => {
+                  const next = !showSolution;
+                  setShowSolution(next);
+                  if (next && status !== 'correct') {
+                    setEverRevealedSolution(true);
+                  }
+                }}
               >
                 <Eye size={15} />
                 {showSolution ? 'Ẩn lời giải' : 'Xem lời giải'}
@@ -313,7 +334,9 @@ export const PracticeCard: React.FC<PracticeCardProps> = ({
           <div className="row">
             <CheckCircle2 size={16} color="var(--ok)" />
             <strong className="text-sm">
-              Chính xác! {hintLevel === 0 ? 'Đã cộng vào chuỗi thành thạo.' : 'Hãy thử thêm bài Đổi số không dùng gợi ý.'}
+              {hintLevel === 0 && !everRevealedSolution
+                ? 'Chính xác! Đã cộng vào chuỗi thành thạo.'
+                : 'Chính xác! Hãy thử thêm biến thể Đổi số không dùng gợi ý/lời giải.'}
             </strong>
           </div>
         </div>
