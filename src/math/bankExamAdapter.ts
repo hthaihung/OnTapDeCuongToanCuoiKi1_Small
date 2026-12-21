@@ -5,6 +5,7 @@ import { ExamQuestion, McqChoice, TopicId, TrueFalseItem } from '../types';
 import {
   buildBankShortAnswerSpec,
   isEligibleForScoredExam,
+  matchesTeacherEssayConstraint,
   parseBankTfPattern,
 } from './bankEligibility';
 import { fisherYates, seededRng } from './rng';
@@ -102,28 +103,31 @@ export function bankRecordToExamQuestion(
     prompt: useCorrected && rec.correctedVersion
       ? rec.correctedVersion.prompt
       : (rec.stemText && rec.options && rec.format === 'text' ? rec.stemText : rec.rawPromptText),
-    solution: reasoning
-      ? `Đáp án đã kiểm chứng: ${ans}\n${reasoning}`
-      : `Đáp án đã kiểm chứng: ${ans}`,
+    solution: (() => {
+      const lines = [`Đáp án đã kiểm chứng: ${ans}`];
+      if (reasoning) lines.push(reasoning);
+      if (rec.correctionNote) lines.push(`Ghi chú kiểm chứng: ${rec.correctionNote}`);
+      return lines.join('\n');
+    })(),
     sourceId: rec.id,
     sourceName: rec.name,
     sourceOrigin: rec.origin,
     verificationStatus: rec.verificationStatus,
     promptParts: useCorrected ? undefined : (rec.format === 'inline_png' ? rec.promptParts : undefined),
     mediaUrls: useCorrected ? undefined : (rec.mediaUrls?.length ? rec.mediaUrls : undefined),
+    // BUG-23 FIX: Never expose rec.correctionNote pre-submission (may contain answers).
+    // Only show answer-free problem-statement replacement notices here.
     correctedNotice: useCorrected && rec.correctedVersion
-      ? `Đề đã hiệu chỉnh từ ${rec.id}: ${rec.correctedVersion.note}`
-      : (rec.verificationStatus === 'corrected' && rec.correctionNote
-        ? `Lưu ý đáp án đã hiệu chỉnh: ${rec.correctionNote}`
-        : undefined),
+      ? `Câu hỏi hiển thị bản đề đã hiệu chỉnh từ ${rec.id} (không dùng đề gốc bị lỗi).`
+      : undefined,
     isUnscoredOriginal,
   };
 
   if (part === 1) {
-    // Clarify exam102-q02 explicitly as smallest positive period without altering original values
+    // Clarify exam102-q02 explicitly as smallest positive period WITHOUT revealing the answer (BUG-23)
     if (rec.id === 'exam102-q02' && !useCorrected) {
       base.prompt = 'Hàm số y = cos x tuần hoàn với chu kì (dương nhỏ nhất) bằng bao nhiêu?';
-      base.correctedNotice = 'Làm rõ quy ước SGK Toán 11: chu kỳ tuần hoàn là số dương nhỏ nhất (T = 2π).';
+      base.correctedNotice = 'Câu 2 được hiểu là tìm chu kỳ dương nhỏ nhất.';
     }
     const choices = buildMcqChoices(rec, ans, useCorrected);
     const correctId = choices.find((c) => c.correct)?.id ?? 'A';
@@ -257,8 +261,8 @@ export function buildAuthenticExam(
 
   const notice =
     examCode === 'exam101'
-      ? 'Đề 101 gốc (giữ nguyên thứ tự Q1–Q21, gồm Q16 CSN & Q17 Liên tục). Riêng Câu 21b gốc sai giả thiết (S, G, M thẳng hàng) nên hiển thị bản hiệu chỉnh đã kiểm chứng (N là trung điểm SA, chứng minh (BMN) ∥ (SCD)).'
-      : 'Đề 102 gốc (giữ nguyên thứ tự Q1–Q21, gồm Q16 CSN & Q17 Liên tục). Câu 2 làm rõ quy ước chu kỳ dương nhỏ nhất (T = 2π).';
+      ? 'Đề 101 gốc (giữ nguyên thứ tự Q1–Q21, gồm Q16 CSN & Q17 Liên tục). Riêng Câu 21b gốc sai giả thiết nên hiển thị bản đề thay thế đã kiểm chứng.'
+      : 'Đề 102 gốc (giữ nguyên thứ tự Q1–Q21, gồm Q16 CSN & Q17 Liên tục). Câu 2 được hiểu là tìm chu kỳ dương nhỏ nhất.';
 
   return {
     ok: true,
@@ -305,21 +309,24 @@ export function buildBankMatrixExam(
   const usedDupKeys = new Set<string>();
   const questions: ExamQuestion[] = [];
   const fallbacks: { slot: number; reason: string }[] = [];
+  const eligibleCount = allRecords.filter((r) => isEligibleForScoredExam(r, { allowVerifiedCorrectedVersion: false })).length;
 
   for (let slot = 1; slot <= 21; slot++) {
     const candidates = allRecords.filter((rec) => {
       if (rec.group !== slot) return false;
       if (!isEligibleForScoredExam(rec, { allowVerifiedCorrectedVersion: false })) return false;
+      if (!matchesTeacherEssayConstraint(rec, slot)) return false;
       const dupKey = rec.duplicateGroupId || rec.id;
       if (usedDupKeys.has(dupKey)) return false;
       return true;
     });
 
     if (candidates.length === 0) {
-      // Try allowing a record with a verified correctedVersion for the same group
+      // Only allow correctedVersion when explicitly marked verified === true and matches teacher constraint
       const corrCandidates = allRecords.filter((rec) => {
         if (rec.group !== slot) return false;
         if (!isEligibleForScoredExam(rec, { allowVerifiedCorrectedVersion: true })) return false;
+        if (!matchesTeacherEssayConstraint(rec, slot)) return false;
         const dupKey = rec.duplicateGroupId || rec.id;
         return !usedDupKeys.has(dupKey);
       });
@@ -329,7 +336,7 @@ export function buildBankMatrixExam(
         questions.push(bankRecordToExamQuestion(picked, slot, { useCorrectedVersion: true }));
         fallbacks.push({ slot, reason: `Dùng bản hiệu chỉnh đã kiểm chứng của ${picked.id}` });
       } else {
-        fallbacks.push({ slot, reason: `Không còn câu gốc đủ điều kiện ở nhóm ${slot}` });
+        fallbacks.push({ slot, reason: `Không còn câu gốc đủ điều kiện đúng dạng giáo viên xác nhận ở nhóm ${slot}` });
       }
       continue;
     }
@@ -354,7 +361,7 @@ export function buildBankMatrixExam(
   return {
     ok: true,
     title: `Đề từ ngân hàng đề gốc (seed ${seed}, 90 phút)`,
-    notice: `Đề được rút ngẫu nhiên có hạt giống (seed ${seed}) từ 408 bản ghi verified/corrected đã kiểm chứng, đúng ma trận 21 câu (12 TN + 2 Đ/S + 4 TLN + 3 TL), không trùng bài toán, đã loại trừ toàn bộ câu invalid/ambiguous/needs_review.${fallbackNote}`,
+    notice: `Đề được rút ngẫu nhiên có hạt giống (seed ${seed}) từ ${eligibleCount} bản ghi đã kiểm chứng đủ điều kiện, đúng ma trận 21 câu (12 TN + 2 Đ/S + 4 TLN + 3 TL), đúng trọng tâm tự luận (Câu 19 GTLN/GTNN, Câu 20 liên tục tại điểm, Câu 21 song song), không trùng bài toán.${fallbackNote}`,
     questions,
     sourceIds: questions.map((q) => q.sourceId!),
     fallbacks,

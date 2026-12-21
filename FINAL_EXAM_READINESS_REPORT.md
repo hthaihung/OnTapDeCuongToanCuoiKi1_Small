@@ -1,6 +1,6 @@
 # FINAL_EXAM_READINESS_REPORT — Báo cáo sẵn sàng ôn thi cuối kỳ 1 Toán 11
 
-- Thời gian cập nhật: 2026-12-21T15:32:07.931Z
+- Thời gian cập nhật: 2026-12-21T15:56:37.888Z
 - Phiên bản nguồn: **v2** (`Toan11-OnThi-v2.html`)
 - Tổng bản ghi nguồn đã nhập & đối soát: **422/422** (**372 bài toán duy nhất**)
 - Tổng bản ghi có ảnh đã xem trực quan: **268/268**

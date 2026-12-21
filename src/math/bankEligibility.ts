@@ -2,7 +2,7 @@
 // Ensures ONLY independently verified or corrected records with valid grading specs
 // can be auto-graded, penalize student progress, or enter scored examinations.
 
-import { BankRecord, VerificationStatus } from '../types/bank';
+import { BankProblemType, BankRecord, VerificationStatus } from '../types/bank';
 import { AnswerSpec } from './grading';
 
 export function isVerifiedBankStatus(status: VerificationStatus): boolean {
@@ -108,8 +108,60 @@ export function hasValidBankGradingSpec(rec: BankRecord, useCorrectedVersion = f
 }
 
 /**
- * Single centralized source of truth for scored-exam eligibility (BUG-22).
+ * Classifies semantic problem type using explicit metadata first, then deterministic
+ * inspection of verified fields (BUG-24 teacher-confirmed essay constraints).
+ */
+export function classifyBankProblemType(rec: BankRecord): BankProblemType {
+  if (rec.problemType) return rec.problemType;
+
+  const ans = String(rec.verifiedAnswer ?? '').toLowerCase();
+  const prompt = String(rec.rawPromptText ?? '').toLowerCase();
+
+  if (rec.group === 19) {
+    if (/(max|min|gtln|gtnn|giá trị lớn nhất|giá trị nhỏ nhất)/.test(ans) || /(giá trị lớn nhất|giá trị nhỏ nhất|gtln|gtnn)/.test(prompt)) {
+      return 'trig_extrema';
+    }
+    if (/^(lẻ|chẵn|không chẵn|hàm chẵn|hàm lẻ)/.test(ans.trim()) || /chẵn lẻ/.test(prompt)) {
+      return 'trig_parity';
+    }
+    if (/^\[/.test(ans.trim()) || /tập giá trị/.test(prompt)) {
+      return 'trig_range';
+    }
+    if (/ℝ|\\setminus|∖/.test(ans) || /tập xác định/.test(prompt)) {
+      return 'trig_domain';
+    }
+    return 'other';
+  }
+
+  if (rec.group === 20) {
+    return 'continuity_at_point';
+  }
+
+  if (rec.group === 21) {
+    return 'geom_line_and_plane_parallel';
+  }
+
+  return 'other';
+}
+
+/**
+ * Teacher-confirmed essay requirements for simulated bank exams (BUG-24):
+ * - Q19: GTLN and GTNN of trigonometric functions (`trig_extrema`)
+ * - Q20: Continuity at a point (`continuity_at_point`)
+ * - Q21a & Q21b: Line // plane and two parallel planes (`geom_line_and_plane_parallel`)
+ */
+export function matchesTeacherEssayConstraint(rec: BankRecord, slot: number): boolean {
+  if (slot === 19) return classifyBankProblemType(rec) === 'trig_extrema';
+  if (slot === 20) return classifyBankProblemType(rec) === 'continuity_at_point';
+  if (slot === 21) return classifyBankProblemType(rec) === 'geom_line_and_plane_parallel';
+  return true;
+}
+
+/**
+ * Single centralized source of truth for scored-exam eligibility (BUG-22 & BUG-24).
  * Never allows needs_review, ambiguous, or invalid originals to enter scored exams.
+ * Requires explicit verification evidence (`verified === true` and non-empty reasoning)
+ * before allowing a `correctedVersion` into scored exams.
  */
 export function isEligibleForScoredExam(
   rec: BankRecord,
@@ -118,7 +170,12 @@ export function isEligibleForScoredExam(
   if (isVerifiedBankStatus(rec.verificationStatus)) {
     return hasValidBankGradingSpec(rec, false);
   }
-  if (options?.allowVerifiedCorrectedVersion && rec.correctedVersion) {
+  if (
+    options?.allowVerifiedCorrectedVersion &&
+    rec.correctedVersion &&
+    rec.correctedVersion.verified === true &&
+    Boolean(rec.correctedVersion.reasoning && rec.correctedVersion.reasoning.trim().length > 0)
+  ) {
     return hasValidBankGradingSpec(rec, true);
   }
   return false;

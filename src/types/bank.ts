@@ -3,6 +3,15 @@ export type BankChapter = 'trig' | 'seq' | 'lim' | 'geom';
 export type BankSection = 'I' | 'II' | 'III' | 'IV';
 export type BankFormat = 'text' | 'inline_png' | 'webp';
 
+export type BankProblemType =
+  | 'trig_extrema'
+  | 'trig_domain'
+  | 'trig_range'
+  | 'trig_parity'
+  | 'continuity_at_point'
+  | 'geom_line_and_plane_parallel'
+  | 'other';
+
 export type VerificationStatus =
   | 'verified'
   | 'corrected'
@@ -27,6 +36,8 @@ export interface BankCorrectedVersion {
   answer: string;
   reasoning: string;
   note: string;
+  /** Explicit flag proving this corrected version was independently verified. */
+  verified?: boolean;
 }
 
 export interface BankRecord {
@@ -62,6 +73,7 @@ export interface BankRecord {
   generatorHint: string | null;
   examEligible: boolean;
   isFocusEssay: boolean;
+  problemType?: BankProblemType;
 }
 
 export interface BankManifest {

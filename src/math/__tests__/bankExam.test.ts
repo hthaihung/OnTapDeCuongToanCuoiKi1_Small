@@ -6,8 +6,10 @@ import {
 } from '../bankExamAdapter';
 import {
   canPenalizeBankRecord,
+  classifyBankProblemType,
   isAutoGradableBankRecord,
   isEligibleForScoredExam,
+  matchesTeacherEssayConstraint,
 } from '../bankEligibility';
 import { gradeExamSession } from '../examGrading';
 import { sanitizeState } from '../../store/useAppStore';
@@ -39,8 +41,8 @@ function makeSyntheticRecord(overrides: Partial<BankRecord>): BankRecord {
     ] : null),
     ref: overrides.ref ?? null,
     mediaUrls: overrides.mediaUrls ?? [],
-    originalAnswer: overrides.originalAnswer ?? (g <= 12 ? 'A' : g <= 14 ? 'ĐĐSĐ' : g <= 18 ? '5' : 'Max 1'),
-    verifiedAnswer: overrides.verifiedAnswer ?? (g <= 12 ? 'A' : g <= 14 ? 'ĐĐSĐ' : g <= 18 ? '5' : 'Max 1'),
+    originalAnswer: overrides.originalAnswer ?? (g <= 12 ? 'A' : g <= 14 ? 'ĐĐSĐ' : g <= 18 ? '5' : g === 19 ? 'Max 3, min −1' : 'Liên tục'),
+    verifiedAnswer: overrides.verifiedAnswer ?? (g <= 12 ? 'A' : g <= 14 ? 'ĐĐSĐ' : g <= 18 ? '5' : g === 19 ? 'Max 3, min −1' : 'Liên tục'),
     reasoning: overrides.reasoning ?? 'Lời giải đã kiểm chứng.',
     flag: null,
     autoOriginal: g <= 12,
@@ -255,5 +257,110 @@ describe('BUG-20, BUG-21 & BUG-22 Regression Suite', () => {
     const missingBank = buildBankMatrixExam([], 123);
     expect(missingBank.ok).toBe(false);
     if (!missingBank.ok) expect(missingBank.message).toContain('ngân hàng');
+  });
+
+  it('BUG-23: Exam 102 notice and pre-submission notices do NOT leak Q2 answer', async () => {
+    const local = await loadLocalBankIfPresent();
+    const records = local ? local.filter((r) => r.origin === 'exam102') : makeFullSyntheticExam('exam102');
+    const built = buildAuthenticExam(records, 'exam102');
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.notice).toContain('Câu 2 được hiểu là tìm chu kỳ dương nhỏ nhất.');
+    expect(built.notice).not.toContain('2π');
+    expect(built.notice).not.toContain('T =');
+    const q2 = built.questions[1];
+    expect(q2.correctedNotice).toBe('Câu 2 được hiểu là tìm chu kỳ dương nhỏ nhất.');
+    expect(q2.correctedNotice).not.toContain('2π');
+    expect(q2.correctedNotice).not.toContain('T =');
+    // Pre-submission notices on corrected Q19 must not leak Max/min/TXĐ answers
+    const q19 = built.questions[18];
+    expect(q19.correctedNotice ?? '').not.toMatch(/Max|min|TXĐ/i);
+  });
+
+  it('BUG-24: 1,000 generated bank exams satisfy Q19 extrema, Q20 continuity, Q21 parallel constraints & dynamic eligible count', async () => {
+    const local = await loadLocalBankIfPresent();
+    const pool = local ?? [
+      ...Array.from({ length: 18 }, (_, i) => makeSyntheticRecord({ id: `word-g${String(i + 1).padStart(2, '0')}-q01`, group: i + 1 })),
+      makeSyntheticRecord({ id: 'word-g19-q01', group: 19, verifiedAnswer: 'ℝ ∖ {kπ}', rawPromptText: 'Tìm tập xác định' }),
+      makeSyntheticRecord({ id: 'word-g19-q07', group: 19, verifiedAnswer: 'Lẻ', rawPromptText: 'Xét tính chẵn lẻ' }),
+      makeSyntheticRecord({ id: 'word-g19-q05', group: 19, verifiedAnswer: '[−3, 1]', rawPromptText: 'Tìm tập giá trị' }),
+      makeSyntheticRecord({ id: 'word-g19-q09', group: 19, verifiedAnswer: 'Max 3, min −1', rawPromptText: 'Tìm giá trị lớn nhất, nhỏ nhất' }),
+      makeSyntheticRecord({ id: 'word-g20-q01', group: 20, verifiedAnswer: 'Liên tục', rawPromptText: 'Xét tính liên tục tại điểm' }),
+      makeSyntheticRecord({ id: 'word-g21-q01', group: 21, verifiedAnswer: 'a, b đúng', rawPromptText: 'a) Chứng minh đường // mp b) Chứng minh 2 mp //' }),
+    ];
+    const byId = new Map(pool.map((r) => [r.id, r]));
+    const expectedEligibleCount = pool.filter((r) => isEligibleForScoredExam(r, { allowVerifiedCorrectedVersion: false })).length;
+
+    const q19Seen = new Set<string>();
+    for (let seed = 1; seed <= 1000; seed++) {
+      const built = buildBankMatrixExam(pool, seed);
+      expect(built.ok).toBe(true);
+      if (!built.ok) break;
+      expect(built.notice).toContain(`từ ${expectedEligibleCount} bản ghi`);
+
+      const q19 = byId.get(built.questions[18].sourceId!)!;
+      const q20 = byId.get(built.questions[19].sourceId!)!;
+      const q21 = byId.get(built.questions[20].sourceId!)!;
+      expect(classifyBankProblemType(q19), `Seed ${seed} Q19 ${q19.id}`).toBe('trig_extrema');
+      expect(matchesTeacherEssayConstraint(q19, 19)).toBe(true);
+      expect(classifyBankProblemType(q20), `Seed ${seed} Q20 ${q20.id}`).toBe('continuity_at_point');
+      expect(matchesTeacherEssayConstraint(q20, 20)).toBe(true);
+      expect(classifyBankProblemType(q21), `Seed ${seed} Q21 ${q21.id}`).toBe('geom_line_and_plane_parallel');
+      expect(matchesTeacherEssayConstraint(q21, 21)).toBe(true);
+      q19Seen.add(q19.id);
+    }
+
+    if (local) {
+      // Every selected Q19 from the real audited bank must come from the verified extrema set
+      const allowedExtrema = new Set(['word-g19-q09', 'word-g19-q10', 'pdf-q189', 'pdf-q190', 'exam101-q19', 'exam102-q19']);
+      for (const id of q19Seen) {
+        expect(allowedExtrema.has(id), `Unexpected Q19 ${id}`).toBe(true);
+      }
+      expect(q19Seen.size).toBeGreaterThanOrEqual(4);
+    }
+
+    // Prove eligible count is truly dynamic (not hardcoded)
+    const removableIdx = pool.findIndex((r) => r.group === 1 && isEligibleForScoredExam(r));
+    if (removableIdx >= 0) {
+      const poolMinusOne = pool.filter((_, idx) => idx !== removableIdx);
+      const shrunk = buildBankMatrixExam(poolMinusOne, 42);
+      expect(shrunk.ok).toBe(true);
+      if (shrunk.ok) {
+        expect(shrunk.notice).toContain(`từ ${expectedEligibleCount - 1} bản ghi`);
+      }
+    }
+  });
+
+  it('BUG-24 safeguard: unverified correctedVersion and needs_review records cannot enter scored exams', () => {
+    const unverifiedCorr = makeSyntheticRecord({
+      id: 'bad-corr',
+      group: 19,
+      verificationStatus: 'invalid',
+      examEligible: false,
+      correctedVersion: {
+        prompt: 'Chưa kiểm chứng',
+        answer: 'Max 1, min -1',
+        reasoning: 'Chưa kiểm tra độc lập',
+        note: 'Draft',
+        verified: false,
+      },
+    });
+    expect(isEligibleForScoredExam(unverifiedCorr, { allowVerifiedCorrectedVersion: true })).toBe(false);
+
+    const verifiedCorr = makeSyntheticRecord({
+      id: 'ok-corr',
+      group: 21,
+      verificationStatus: 'invalid',
+      examEligible: false,
+      correctedVersion: {
+        prompt: 'Đã kiểm chứng',
+        answer: 'a, b đúng',
+        reasoning: 'Chứng minh đầy đủ bằng tọa độ và hình tổng hợp.',
+        note: 'Đã xác minh',
+        verified: true,
+      },
+    });
+    expect(isEligibleForScoredExam(verifiedCorr, { allowVerifiedCorrectedVersion: false })).toBe(false);
+    expect(isEligibleForScoredExam(verifiedCorr, { allowVerifiedCorrectedVersion: true })).toBe(true);
   });
 });

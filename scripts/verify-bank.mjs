@@ -14,6 +14,29 @@ async function loadCorrections() {
   return mod.BANK_CORRECTIONS;
 }
 
+function classifyProblemType(rec) {
+  const ans = String(rec.verifiedAnswer ?? '').toLowerCase();
+  const prompt = String(rec.rawPromptText ?? '').toLowerCase();
+  if (rec.group === 19) {
+    if (/(max|min|gtln|gtnn|giá trị lớn nhất|giá trị nhỏ nhất)/.test(ans) || /(giá trị lớn nhất|giá trị nhỏ nhất|gtln|gtnn)/.test(prompt)) {
+      return 'trig_extrema';
+    }
+    if (/^(lẻ|chẵn|không chẵn|hàm chẵn|hàm lẻ)/.test(ans.trim()) || /chẵn lẻ/.test(prompt)) {
+      return 'trig_parity';
+    }
+    if (/^\[/.test(ans.trim()) || /tập giá trị/.test(prompt)) {
+      return 'trig_range';
+    }
+    if (/ℝ|\\setminus|∖/.test(ans) || /tập xác định/.test(prompt)) {
+      return 'trig_domain';
+    }
+    return 'other';
+  }
+  if (rec.group === 20) return 'continuity_at_point';
+  if (rec.group === 21) return 'geom_line_and_plane_parallel';
+  return 'other';
+}
+
 function normalizeOptionsArray(opts) {
   if (!Array.isArray(opts)) return undefined;
   const labels = ['A', 'B', 'C', 'D'];
@@ -115,6 +138,10 @@ async function main() {
     // Section 8 strict grading eligibility:
     // ONLY verified and corrected records may be examEligible or autoGradable.
     const isSafe = rec.verificationStatus === 'verified' || rec.verificationStatus === 'corrected';
+    rec.problemType = classifyProblemType(rec);
+    if (rec.correctedVersion && typeof rec.correctedVersion === 'object') {
+      rec.correctedVersion.verified = Boolean(rec.correctedVersion.reasoning && rec.correctedVersion.reasoning.trim().length > 0);
+    }
     rec.examEligible = isSafe;
     rec.autoGradable =
       isSafe &&

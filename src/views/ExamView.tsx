@@ -272,7 +272,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
             </div>
             <div className="panel-muted stack-sm">
               <strong>5. Đề từ ngân hàng gốc (đủ ĐK thi)</strong>
-              <p className="text-sm muted">Chọn ngẫu nhiên có seed 21 câu thật từ 408 bản ghi verified/corrected, không trùng bài.</p>
+              <p className="text-sm muted">Chọn ngẫu nhiên có seed 21 câu thật đã kiểm chứng, đúng trọng tâm tự luận, không trùng bài.</p>
               <button type="button" className="btn btn-secondary" disabled={bankLoading} onClick={() => startNew('bank')}>
                 {bankLoading ? 'Đang tải...' : 'Sinh đề từ ngân hàng gốc'}
               </button>

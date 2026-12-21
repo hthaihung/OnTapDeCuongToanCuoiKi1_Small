@@ -11,6 +11,7 @@ export interface BankCorrectedVersion {
   answer: string;
   reasoning: string;
   note: string;
+  verified?: boolean;
 }
 
 export interface BankCorrectionEntry {
