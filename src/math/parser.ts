@@ -49,7 +49,10 @@ function prepareSingleExpr(raw: string): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > MAX_INPUT_LENGTH) return null;
+  // Reject ambiguous separated numeric tokens before stripping whitespace:
+  // e.g. "2 56", "2 1/3", "3 .5", "3. 5"
   const withDot = trimmed.replace(/,/g, '.');
+  if (/[0-9.]\s+[0-9.]/.test(withDot)) return null;
   const norm = normalizeMathInput(withDot);
   if (!norm || norm.length > MAX_INPUT_LENGTH) return null;
   // Reject disallowed characters early

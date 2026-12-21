@@ -80,13 +80,57 @@ describe('BUG-04: Expression Parser Precedence & Safety (Zero eval)', () => {
     expect(eqRat(oneThird!, rat(1, 3))).toBe(true);
   });
 
-  it('rejects invalid arithmetic, complex roots, and JS injection', () => {
+  it('rejects invalid arithmetic, ambiguous whitespace numbers, complex roots, and JS injection', () => {
+    expect(parseNumericAnswer('2 56')).toBeNull();
+    expect(parseNumericAnswer('2 1/3')).toBeNull();
+    expect(parseNumericAnswer('3 .5')).toBeNull();
+    expect(parseNumericAnswer('3. 5')).toBeNull();
+    // Valid whitespace around operators and symbols stays accepted
+    expect(parseNumericAnswer('2 + 3')).toBe(5);
+    expect(parseNumericAnswer('1 / 3')).toBeCloseTo(1 / 3, 12);
+    expect(parseNumericAnswer('2 pi')).toBeCloseTo(2 * Math.PI, 12);
+    expect(parseNumericAnswer('( 1 + 2 ) / 3')).toBe(1);
+    expect(parseNumericAnswer('- 2 ^ 2')).toBe(-4);
+    expect(parseNumericAnswer('sqrt( 16 )')).toBe(4);
     expect(parseNumericAnswer('1/0')).toBeNull();
     expect(parseNumericAnswer('sqrt(-1)')).toBeNull();
     expect(parseNumericAnswer('(-2)^0.5')).toBeNull();
     expect(parseNumericAnswer('0^0')).toBeNull();
     expect(parseNumericAnswer('process.exit(1)')).toBeNull();
     expect(parseNumericAnswer('alert(1)')).toBeNull();
+  });
+
+  it('produces canonical variantHash for MN-only Thales vs perimeter and diverse Q14 patterns', () => {
+    // Find two MN-only problems with same (p/q, AB) -> must share identical variantHash
+    const mnHashes = new Map<string, Set<string>>();
+    const perimHashes = new Map<string, Set<string>>();
+    const q14Patterns = new Set<string>();
+
+    for (let s = 1; s <= 400; s++) {
+      const g = generateGeomQuestion(seededRng(s), 'thales');
+      const m = g.meta!;
+      if (!m.askPerim) {
+        const key = `${m.p}/${m.q}:${m.AB}`;
+        if (!mnHashes.has(key)) mnHashes.set(key, new Set());
+        mnHashes.get(key)!.add(g.variantHash);
+      } else {
+        const key = `${m.p}/${m.q}:${m.AB}:${Math.min(Number(m.SA), Number(m.SB))}:${Math.max(Number(m.SA), Number(m.SB))}`;
+        if (!perimHashes.has(key)) perimHashes.set(key, new Set());
+        perimHashes.get(key)!.add(g.variantHash);
+      }
+
+      const tf = generateGeomQuestion(seededRng(s * 17), 'tf14');
+      q14Patterns.add(String(tf.meta!.truths));
+    }
+
+    for (const [k, set] of mnHashes) {
+      expect(set.size, `MN-only hash varied for ${k}`).toBe(1);
+    }
+    for (const [k, set] of perimHashes) {
+      expect(set.size, `Perimeter hash varied for ${k}`).toBe(1);
+    }
+    // Concrete Q14 geometry T/F must no longer be stuck on a single T,F,T,T pattern
+    expect(q14Patterns.size).toBeGreaterThanOrEqual(8);
   });
 });
 

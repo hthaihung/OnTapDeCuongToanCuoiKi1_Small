@@ -129,7 +129,36 @@ Trên Windows PowerShell (dùng `npm.cmd`):
 ```powershell
 npm.cmd install
 npm.cmd run test          # Chạy toàn bộ test hồi quy + 10.000 đề
-npm.cmd run verify:math   # Chạy riêng kiểm chứng độc lập 10.000 đề + 18.000 câu
+npm.cmd run verify:math   # Chạy riêng kiểm chứng độc lập 10.000 đề
 npm.cmd run build         # Kiểm tra TypeScript và đóng gói production (dist/)
 npm.cmd run dev           # Chạy server phát triển tại http://localhost:5173
 ```
+
+---
+
+## 8. Đợt hoàn thiện cuối (sau commit `45865b5`)
+
+- **Parser whitespace (`src/math/parser.ts`):** Từ chối số tách rời mơ hồ (`"2 56"`, `"2 1/3"`, `"3 .5"`, `"3. 5"`) trước khi bỏ khoảng trắng, vẫn giữ khoảng trắng hợp lệ quanh toán tử/ký hiệu (`"2 + 3"`, `"1 / 3"`, `"2 pi"`, `"( 1 + 2 ) / 3"`, `"- 2 ^ 2"`, `"sqrt( 16 )"`).
+- **Chuẩn hóa `variantHash` (`src/math/generators.ts`):**
+  - Câu `thales` chỉ hỏi `MN` dùng `geom-thales:mn:${p}/${q}:${AB}` (bỏ qua `SA, SB` ẩn không liên quan); câu chu vi dùng `geom-thales:perim:${p}/${q}:${AB}:${min(SA,SB)}:${max(SA,SB)}`.
+  - `cont-quad` sắp thứ tự `min(r1,r2):max(r1,r2)`; `geom-tf:theory` sắp theo key mệnh đề chuẩn hóa.
+- **Ngẫu nhiên hóa Đúng/Sai hình học (`src/math/examExpansion.ts`):** Mở rộng 3 cấu hình cụ thể (`tetra`, `pyramid_rect`, `prism`), mỗi ý chọn độc lập mệnh đề Đúng/Sai và xáo trộn Fisher-Yates (không còn cố định `T, F, T, T`).
+- **Mở rộng bao phủ đề thi (`src/math/examExpansion.ts`):**
+  - **Câu 20 (10 chế độ tự luận):** `direct`, `removable_cont`, `removable_wrong_val`, `radical_cont`, `radical_discont`, `piecewise_equal`, `piecewise_unequal`, `param_lin`, `param_quad`, `discontinuity_cond` — đủ lời giải chuẩn thi và rubric.
+  - **Câu 15:** `count_basic`, `count_neg`, `count_shifted`, `smallest_pos`, `largest_root`, `sum_roots`, `quadratic_sin_cos`.
+  - **Câu 16:** `paramQuad_sum`, `paramQuad_intCount`, `interval_cont`, `radical_param`.
+  - **Câu 17:** Ngẫu nhiên đủ 7 chế độ (`depreciation`, `double`, `floors`, `bounce`, `growth`, `affine`, `grouped_sum`).
+  - **Câu 18:** `thales`, `centroid`, `cross_section`.
+  - **Câu 1–3, 6–7:** Bổ sung tìm công thức sai, $\tan 2x$, tập xác định/chẵn lẻ/tập giá trị, góc biến đổi, giới hạn bậc tử < mẫu, mũ $q^n$, nhân liên hợp.
+- **Kiểm chứng thực sự độc lập (`src/math/__tests__/independentVerify.test.ts`):**
+  - **24/24 tests PASS** trên `10.000` đề biến thể:
+    - Q13d: cộng vòng lặp trực tiếp (không dùng công thức).
+    - Q15: quét lưới hữu tỉ trực tiếp bằng `Math.sin`/`Math.cos` (không gọi `solveTrigRoots`).
+    - Q16 & Q20: thử nghiệm giới hạn số tại `a ± 1e-6`/`1e-7` và thế trực tiếp nghiệm vào phương trình gốc.
+    - Q17: mô phỏng tuần tự từng bước thời gian cho cả 7 chế độ.
+    - Q18: kiểm tra bất đẳng thức tam giác chặt, tỉ số trọng tâm `1/3`, chu vi thiết diện.
+    - Q19: kiểm tra cận `d ± |a|` và điều kiện `min <= max`.
+    - Q21: tự tính vector chỉ phương và vector pháp tuyến tích có hướng trực tiếp từ tọa độ điểm (không gọi `verifyTemplateGeometry`).
+    - Đạt đủ số chế độ: Q15 ≥ 6 modes, Q16 = 4, Q17 = 7, Q18 = 3, Q20 = 10, Q21 = 8 templates, Q14 ≥ 10 truth patterns.
+  - **Build:** `npm.cmd run build` thành công (**0 lỗi TypeScript**).
+- **Giới hạn còn lại:** Chưa có 2 tệp gốc 210 câu (`.docx`/`.pdf`) nên không tự tạo đề gốc; kiểm chứng 10.000 đề là bằng chứng thực nghiệm độ tin cậy cao trong miền tham số đã thiết kế.

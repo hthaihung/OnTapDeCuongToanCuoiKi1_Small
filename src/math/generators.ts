@@ -6,6 +6,15 @@ import {
   TopicId,
   TrueFalseItem,
 } from '../types';
+import {
+  generateQ15Exam,
+  generateQ16Exam,
+  generateQ17AffineOrGrouped,
+  generateQ18CentroidOrCross,
+  generateQ20Essay,
+  generateRandomizedGeomTf14,
+  makeExpandedQ1ToQ12,
+} from './examExpansion';
 import { isValidTriangle } from './geometry3d';
 import { GEOMETRY_TEMPLATES } from './geometryTemplates';
 import { AnswerSpec, gradeAnswer } from './grading';
@@ -813,7 +822,7 @@ export function generateLimContQuestion(
 
   return {
     id: `cont-quad-${a}-${r1}-${r2}`,
-    variantHash: `cont-quad:${a}:${r1}:${r2}`,
+    variantHash: `cont-quad:${a}:${Math.min(r1, r2)}:${Math.max(r1, r2)}`,
     groupId: 'cont-c16-quad',
     topicId: 'lim_cont',
     questionNumber: '16',
@@ -901,9 +910,15 @@ export function generateGeomQuestion(
     const vB = apex === 'S' ? 'B' : 'F';
     const remain = q - p;
 
+    const vHash = askPerim
+      ? `geom-thales:perim:${p}/${q}:${AB}:${Math.min(SA, SB)}:${Math.max(SA, SB)}`
+      : `geom-thales:mn:${p}/${q}:${AB}`;
+
     return {
-      id: `geom-thales-${p}-${q}-${AB}-${SA}-${SB}-${askPerim}`,
-      variantHash: `geom-thales:${p}:${q}:${AB}:${SA}:${SB}:${askPerim ? 1 : 0}`,
+      id: askPerim
+        ? `geom-thales-p-${p}-${q}-${AB}-${SA}-${SB}`
+        : `geom-thales-mn-${p}-${q}-${AB}`,
+      variantHash: vHash,
       groupId: 'geom-c18-thales',
       topicId: 'geom',
       questionNumber: '18',
@@ -954,92 +969,44 @@ export function generateGeomQuestion(
   }
 
   if (chosen === 'tf14') {
-    const useConfig = rng() > 0.45;
+    const useConfig = rng() > 0.35;
     if (useConfig) {
-      const cfgType = pick(rng, ['tetra', 'pyramid_rect'] as const);
-      if (cfgType === 'tetra') {
-        const items: TrueFalseItem[] = [
-          { id: 'a', statement: '$M$ thuộc mặt phẳng $(ABC)$.', answer: true, reason: 'Vì $M \\in AB \\subset (ABC)$.' },
-          { id: 'b', statement: '$MN \\parallel BD$.', answer: false, reason: 'Vì $MN \\parallel BC$, mà $BC$ cắt $BD$ nên $MN$ không song song $BD$.' },
-          { id: 'c', statement: '$MP \\parallel (BCD)$.', answer: true, reason: 'Vì $MP \\parallel BD \\subset (BCD)$ và $M \\notin (BCD)$.' },
-          { id: 'd', statement: '$(MNP) \\parallel (BCD)$.', answer: true, reason: 'Hai đường $MN, MP$ cắt nhau tại $M$ lần lượt song song $BC, BD$.' },
-        ];
-        return {
-          id: `geom-tf-tetra`,
-          variantHash: `geom-tf:config:tetra`,
-          groupId: 'geom-c14-tf',
-          topicId: 'geom',
-          questionNumber: '14',
-          kind: 'tf',
-          provenance: 'Bài tự biên soạn',
-          prompt: 'Cho tứ diện $ABCD$. Gọi $M, N, P$ lần lượt là trung điểm $AB, AC, AD$. Xét tính đúng sai:',
-          tfItems: items,
-          answerSpec: { type: 'true_false', answers: Object.fromEntries(items.map((i) => [i.id, i.answer])) },
-          hints: [
-            'Dùng đường trung bình trong các tam giác $ABC$ và $ABD$.',
-            'Kiểm tra xem $MN$ song song cạnh nào của tam giác $BCD$.',
-            'Hai đường cắt nhau lần lượt song song hai đường trong mặt kia ⇒ hai mặt phẳng song song.',
-          ],
-          solutionSteps: items.map((it) => `Ý ${it.id} (${it.answer ? 'Đúng' : 'Sai'}): ${it.reason}`),
-          commonPitfall: 'Nhầm $MN \\parallel BD$ thay vì $MN \\parallel BC$.',
-        };
-      }
-      const items: TrueFalseItem[] = [
-        { id: 'a', statement: 'Giao tuyến của $(SAC)$ và $(SBD)$ là $SO$.', answer: true, reason: 'Hai mặt phẳng có hai điểm chung phân biệt $S$ và $O$.' },
-        { id: 'b', statement: 'Đường thẳng $AB$ và $CD$ chéo nhau.', answer: false, reason: '$ABCD$ là hình chữ nhật nên $AB \\parallel CD$ (đồng phẳng).' },
-        { id: 'c', statement: 'Đường thẳng $SA$ và $CD$ chéo nhau.', answer: true, reason: '$S \\notin (ABCD)$ và $A \\notin CD$, nên $SA$ và $CD$ không đồng phẳng.' },
-        { id: 'd', statement: 'Nếu $M$ là trung điểm $SC$ thì $OM \\parallel (SAD)$.', answer: true, reason: '$OM$ là đường trung bình $\\triangle SAC \\Rightarrow OM \\parallel SA \\subset (SAD)$ và $O \\notin (SAD)$.' },
-      ];
-      return {
-        id: `geom-tf-pyrrect`,
-        variantHash: `geom-tf:config:pyrrect`,
-        groupId: 'geom-c14-tf',
-        topicId: 'geom',
-        questionNumber: '14',
-        kind: 'tf',
-        provenance: 'Bài tự biên soạn',
-        prompt: 'Cho hình chóp $S.ABCD$ đáy hình chữ nhật tâm $O$. Xét tính đúng sai:',
-        tfItems: items,
-        answerSpec: { type: 'true_false', answers: Object.fromEntries(items.map((i) => [i.id, i.answer])) },
-        hints: [
-          'Tìm giao tuyến bằng hai điểm chung phân biệt.',
-          'Hai đường chéo nhau khi không có mặt phẳng nào cùng chứa cả hai.',
-          'Dùng đường trung bình trong tam giác $SAC$.',
-        ],
-        solutionSteps: items.map((it) => `Ý ${it.id} (${it.answer ? 'Đúng' : 'Sai'}): ${it.reason}`),
-        commonPitfall: 'Đừng nhầm hai đường chéo nhau với hai đường song song.',
-      };
+      return generateRandomizedGeomTf14(rng);
     }
 
     // BUG-07 FIX: Geometrically accurate explanations distinguishing all spatial relationships!
-    const pool: TrueFalseItem[] = [
-      { id: '1', statement: 'Hai đường thẳng phân biệt không giao nhau luôn song song.', answer: false, reason: 'Sai — hai đường không giao nhau có thể chéo nhau (không đồng phẳng).' },
-      { id: '2', statement: 'Hai đường thẳng phân biệt cùng song song với đường thứ ba thì song song nhau.', answer: true, reason: 'Đúng — tính chất bắc cầu của quan hệ song song.' },
-      { id: '3', statement: 'Hai đường thẳng cùng song song với một mặt phẳng thì song song nhau.', answer: false, reason: 'Sai — hai đường thẳng cùng song song với một mặt phẳng vẫn có thể cắt nhau trong một mặt phẳng khác song song với mặt phẳng đã cho. Chúng cũng có thể chéo nhau nếu không đồng phẳng.' },
-      { id: '4', statement: 'Hai mặt phẳng cùng song song với một đường thẳng thì song song nhau.', answer: false, reason: 'Sai — chúng có thể cắt nhau theo giao tuyến song song với đường thẳng đó.' },
-      { id: '5', statement: 'Hai mặt phẳng phân biệt cùng song song với mặt phẳng thứ ba thì song song nhau.', answer: true, reason: 'Đúng — tính chất bắc cầu của hai mặt phẳng song song.' },
-      { id: '6', statement: 'Qua một điểm ngoài mặt phẳng có duy nhất một mặt phẳng song song với nó.', answer: true, reason: 'Đúng — tính chất cơ bản trong không gian.' },
-      { id: '7', statement: 'Qua một điểm ngoài mặt phẳng có vô số đường thẳng song song với mặt phẳng đó.', answer: true, reason: 'Đúng — mọi đường đi qua điểm đó và nằm trong mặt phẳng song song đều thỏa mãn.' },
-      { id: '8', statement: 'Hai mặt phẳng phân biệt có điểm chung thì cắt nhau theo một đường thẳng.', answer: true, reason: 'Đúng — tiên đề giao tuyến của hai mặt phẳng.' },
+    const pool: (TrueFalseItem & { key: string })[] = [
+      { key: 't1', id: '1', statement: 'Hai đường thẳng phân biệt không giao nhau luôn song song.', answer: false, reason: 'Sai — hai đường không giao nhau có thể chéo nhau (không đồng phẳng).' },
+      { key: 't2', id: '2', statement: 'Hai đường thẳng phân biệt cùng song song với đường thứ ba thì song song nhau.', answer: true, reason: 'Đúng — tính chất bắc cầu của quan hệ song song.' },
+      { key: 't3', id: '3', statement: 'Hai đường thẳng cùng song song với một mặt phẳng thì song song nhau.', answer: false, reason: 'Sai — hai đường thẳng cùng song song với một mặt phẳng vẫn có thể cắt nhau trong một mặt phẳng khác song song với mặt phẳng đã cho. Chúng cũng có thể chéo nhau nếu không đồng phẳng.' },
+      { key: 't4', id: '4', statement: 'Hai mặt phẳng cùng song song với một đường thẳng thì song song nhau.', answer: false, reason: 'Sai — chúng có thể cắt nhau theo giao tuyến song song với đường thẳng đó.' },
+      { key: 't5', id: '5', statement: 'Hai mặt phẳng phân biệt cùng song song với mặt phẳng thứ ba thì song song nhau.', answer: true, reason: 'Đúng — tính chất bắc cầu của hai mặt phẳng song song.' },
+      { key: 't6', id: '6', statement: 'Qua một điểm ngoài mặt phẳng có duy nhất một mặt phẳng song song với nó.', answer: true, reason: 'Đúng — tính chất cơ bản trong không gian.' },
+      { key: 't7', id: '7', statement: 'Qua một điểm ngoài mặt phẳng có vô số đường thẳng song song với mặt phẳng đó.', answer: true, reason: 'Đúng — mọi đường đi qua điểm đó và nằm trong mặt phẳng song song đều thỏa mãn.' },
+      { key: 't8', id: '8', statement: 'Hai mặt phẳng phân biệt có điểm chung thì cắt nhau theo một đường thẳng.', answer: true, reason: 'Đúng — tiên đề giao tuyến của hai mặt phẳng.' },
     ];
     const picked = fisherYates(rng, pool)
       .slice(0, 4)
       .map((item, i) => ({
-        ...item,
         id: ['a', 'b', 'c', 'd'][i],
+        statement: item.statement,
+        answer: item.answer,
+        reason: item.reason,
+        key: item.key,
       }));
-    const hashIds = picked.map((p) => p.statement.slice(0, 10)).join('|');
+    const canonicalKeys = [...picked.map((p) => p.key)].sort().join('|');
     return {
-      id: `geom-tf-${hashIds}`,
-      variantHash: `geom-tf:theory:${hashIds}`,
+      id: `geom-tf-theory-${canonicalKeys}`,
+      variantHash: `geom-tf:theory:${canonicalKeys}`,
       groupId: 'geom-c14-tf',
       topicId: 'geom',
       questionNumber: '14',
       kind: 'tf',
       provenance: 'Bài tự biên soạn',
       prompt: 'Xét tính đúng sai của các mệnh đề về quan hệ song song trong không gian sau:',
-      tfItems: picked,
+      tfItems: picked.map(({ id, statement, answer, reason }) => ({ id, statement, answer, reason })),
       answerSpec: { type: 'true_false', answers: Object.fromEntries(picked.map((i) => [i.id, i.answer])) },
+      meta: { mode: 'tf14', configType: 'theory', truths: picked.map((i) => (i.answer ? 'T' : 'F')).join('') },
       hints: [
         'Hãy thử tưởng tượng một phòng học (sàn, trần, các bức tường) để tìm phản ví dụ.',
         'Hai đường chéo nhau không đồng phẳng và không giao nhau.',
@@ -1594,21 +1561,30 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
     meta: q.meta,
   });
 
-  const c1 = generateTrigQuestion(rng, 'identity');
-  const c2 = generateTrigQuestion(rng, 'period');
-  const c3 = generateTrigQuestion(rng, 'basicEq');
-  const c4 = generateCscQuestion(rng, 'un');
+  const c1 = rng() > 0.65 ? makeExpandedQ1ToQ12(rng, '1') : null;
+  const c2 = rng() > 0.55 ? makeExpandedQ1ToQ12(rng, '2') : null;
+  const c3 = rng() > 0.65 ? makeExpandedQ1ToQ12(rng, '3') : null;
+  const c1Base = generateTrigQuestion(rng, 'identity');
+  const c2Base = generateTrigQuestion(rng, 'period');
+  const c3Base = generateTrigQuestion(rng, 'basicEq');
+  const c4 = generateCscQuestion(rng, pick(rng, ['un', 'sum'] as const));
   const c5 = generateCsnQuestion(rng, 'un');
-  const c6 = generateLimContQuestion(rng, 'seq');
-  const c7 = generateLimContQuestion(rng, 'removable');
+  const c6 = rng() > 0.6 ? makeExpandedQ1ToQ12(rng, '6') : null;
+  const c7 = rng() > 0.7 ? makeExpandedQ1ToQ12(rng, '7') : null;
+  const c6Base = generateLimContQuestion(rng, 'seq');
+  const c7Base = generateLimContQuestion(rng, 'removable');
   const c13 = generateCscQuestion(rng, 'tf');
   const c14 = generateGeomQuestion(rng, 'tf14');
-  const c15 = generateTrigQuestion(rng, 'countRoots');
-  const c16 = generateLimContQuestion(rng, 'paramQuad');
-  const c17 = generateCsnQuestion(rng, 'depreciation');
-  const c18 = generateGeomQuestion(rng, 'thales');
+  const q15Exam = generateQ15Exam(rng);
+  const q16Exam = generateQ16Exam(rng);
+  const c17Mode = pick(rng, ['depreciation', 'double', 'floors', 'bounce', 'growth', 'affine', 'grouped_sum'] as const);
+  const c17 =
+    c17Mode === 'affine' || c17Mode === 'grouped_sum'
+      ? generateQ17AffineOrGrouped(rng, c17Mode)
+      : generateCsnQuestion(rng, c17Mode);
+  const c18 = rng() > 0.6 ? generateQ18CentroidOrCross(rng) : generateGeomQuestion(rng, 'thales');
   const c19 = generateGtlnQuestion(rng, pick(rng, ['linear', 'linear', 'sq', 'mix'] as const));
-  const c20 = generateLimContQuestion(rng, 'paramLin');
+  const q20Exam = generateQ20Essay(rng);
 
   // Rotate through ALL 8 mathematically validated Q21 geometry templates!
   const q21Tpl = pick(rng, GEOMETRY_TEMPLATES);
@@ -1632,7 +1608,7 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
 
   const c4Val = Number(c4.expectedAnswer ?? 0);
   const c5Val = Number(c5.expectedAnswer ?? 0);
-  const c7Val = Number(c7.expectedAnswer ?? 0);
+  const c7Val = Number(c7Base.expectedAnswer ?? 0);
 
   // Q8: varied continuity point
   const xCont = randInt(rng, 1, 4);
@@ -1648,13 +1624,13 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
   );
 
   return [
-    toExamMcq('1', c1),
-    toExamMcq('2', c2),
-    toExamMcq('3', c3),
+    c1 ?? toExamMcq('1', c1Base),
+    c2 ?? toExamMcq('2', c2Base),
+    c3 ?? toExamMcq('3', c3Base),
     mkMcqFromShort('4', c4, [`$${c4Val + 2}$`, `$${-c4Val}$`, `$${c4Val - 3}$`, `$${c4Val + 5}$`]),
     mkMcqFromShort('5', c5, [`$${-c5Val}$`, `$${c5Val * 2}$`, `$${c5Val + 3}$`, `$${c5Val - 2}$`]),
-    toExamMcq('6', c6),
-    mkMcqFromShort('7', c7, [`$${c7Val + 2}$`, `$${-c7Val}$`, '$0$', `$${c7Val + 1}$`, `$${c7Val - 1}$`]),
+    c6 ?? toExamMcq('6', c6Base),
+    c7 ?? mkMcqFromShort('7', c7Base, [`$${c7Val + 2}$`, `$${-c7Val}$`, '$0$', `$${c7Val + 1}$`, `$${c7Val - 1}$`]),
     {
       id: 'var-q8',
       number: '8',
@@ -1727,32 +1703,8 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
       solution: c14.solutionSteps.join(' '),
       meta: c14.meta,
     },
-    {
-      id: 'var-q15',
-      number: '15',
-      part: 3,
-      kind: 'short',
-      topicId: 'trig',
-      maxScore: 0.5,
-      prompt: c15.prompt,
-      expectedAnswer: c15.expectedAnswer,
-      answerSpec: c15.answerSpec,
-      solution: c15.solutionSteps.join(' '),
-      meta: c15.meta,
-    },
-    {
-      id: 'var-q16',
-      number: '16',
-      part: 3,
-      kind: 'short',
-      topicId: 'lim_cont',
-      maxScore: 0.5,
-      prompt: c16.prompt,
-      expectedAnswer: c16.expectedAnswer,
-      answerSpec: c16.answerSpec,
-      solution: c16.solutionSteps.join(' '),
-      meta: c16.meta,
-    },
+    q15Exam,
+    q16Exam,
     {
       id: 'var-q17',
       number: '17',
@@ -1793,23 +1745,7 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
       rubricSteps: c19.rubricSteps,
       meta: c19.meta,
     },
-    {
-      id: 'var-q20',
-      number: '20',
-      part: 4,
-      kind: 'essay',
-      topicId: 'lim_cont',
-      maxScore: 1,
-      prompt: c20.prompt,
-      solution: c20.solutionSteps.join(' '),
-      rubricSteps: [
-        'Tính đúng giá trị tại điểm $f(a)$',
-        'Tính đúng giới hạn trái $L_-$',
-        'Tính đúng giới hạn phải $L_+$',
-        'Cho $L_- = L_+ = f(a)$ và kết luận đúng $m$',
-      ],
-      meta: c20.meta,
-    },
+    q20Exam,
     {
       id: 'var-q21',
       number: '21',
