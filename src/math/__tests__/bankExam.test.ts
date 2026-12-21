@@ -75,6 +75,7 @@ function makeFullSyntheticExam(prefix: 'exam101' | 'exam102'): BankRecord[] {
             answer: 'a, b đúng',
             reasoning: 'Chứng minh (BMN) ∥ (SCD).',
             note: 'Thay thế ý b gốc lỗi.',
+            verified: true,
           }
         : null,
       verificationStatus: prefix === 'exam101' && n === 21 ? 'invalid' : n === 19 ? 'corrected' : 'verified',
@@ -362,5 +363,18 @@ describe('BUG-20, BUG-21 & BUG-22 Regression Suite', () => {
     });
     expect(isEligibleForScoredExam(verifiedCorr, { allowVerifiedCorrectedVersion: false })).toBe(false);
     expect(isEligibleForScoredExam(verifiedCorr, { allowVerifiedCorrectedVersion: true })).toBe(true);
+
+    // Authentic Exam 101 must also reject unverified correctedVersion for q21
+    const syn101 = makeFullSyntheticExam('exam101').map((r) =>
+      r.id === 'exam101-q21' && r.correctedVersion
+        ? { ...r, correctedVersion: { ...r.correctedVersion, verified: false } }
+        : r
+    );
+    const builtUnverified = buildAuthenticExam(syn101, 'exam101');
+    expect(builtUnverified.ok).toBe(true);
+    if (builtUnverified.ok) {
+      expect(builtUnverified.questions[20].isUnscoredOriginal).toBe(true);
+      expect(builtUnverified.questions[20].correctedNotice).toBeUndefined();
+    }
   });
 });

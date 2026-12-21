@@ -255,7 +255,10 @@ export function buildAuthenticExam(
   for (let i = 0; i < 21; i++) {
     const rec = byId.get(expectedIds[i])!;
     // Use verified corrected version for invalid exam101-q21 (Q21b v2 replacement)
-    const useCorrected = rec.id === 'exam101-q21' && Boolean(rec.correctedVersion);
+    const useCorrected =
+      rec.id === 'exam101-q21' &&
+      rec.correctedVersion?.verified === true &&
+      Boolean(rec.correctedVersion.reasoning?.trim());
     questions.push(bankRecordToExamQuestion(rec, i + 1, { useCorrectedVersion: useCorrected }));
   }
 
