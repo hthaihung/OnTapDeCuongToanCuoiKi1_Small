@@ -296,27 +296,146 @@ describe('Truly Independent Verification (10,000 Exams)', () => {
         if (mn19 !== d19 - Math.abs(a) || mx19 !== d19 + Math.abs(a)) throw new Error(`Seed ${seed} Q19 linear bounds`);
       }
 
-      // Q20: Independent numerical left/right limit verification
+      // Q20: Exhaustive independent verification of ALL 10 Q20 modes (BUG-19)
       const q20 = ex[19];
       const m20 = q20.meta!;
       const mode20 = String(m20.q20Mode);
       q20Modes.add(mode20);
-      if (mode20 === 'piecewise_equal' || mode20 === 'piecewise_unequal') {
+      if (mode20 === 'direct') {
         const a = Number(m20.a);
-        const lm = Number(m20.k1) * (a - 1e-7) + Number(m20.c1);
-        const lp = Number(m20.k2) * (a + 1e-7) + Number(m20.c2);
-        const isCont = Math.abs(lm - lp) < 1e-4;
-        if (isCont !== Boolean(m20.continuous)) throw new Error(`Seed ${seed} Q20 piecewise verdict`);
+        const p = Number(m20.p);
+        const c = Number(m20.c);
+        const q = Number(m20.q);
+        if (a + q === 0) throw new Error(`Seed ${seed} Q20 direct domain violation`);
+        const fA = (p * a + c) / (a + q);
+        const lM = (p * (a - 1e-6) + c) / (a - 1e-6 + q);
+        const lP = (p * (a + 1e-6) + c) / (a + 1e-6 + q);
+        if (Math.abs(lM - fA) > 1e-4 || Math.abs(lP - fA) > 1e-4) {
+          throw new Error(`Seed ${seed} Q20 direct limit mismatch`);
+        }
+        if (!Boolean(m20.continuous) || !q20.solution.includes('liên tục tại')) {
+          throw new Error(`Seed ${seed} Q20 direct verdict mismatch`);
+        }
       } else if (mode20 === 'removable_cont' || mode20 === 'removable_wrong_val') {
         const a = Number(m20.a);
         const b = Number(m20.b);
-        const xp = a + 1e-6;
-        const lim = (xp * xp - (a + b) * xp + a * b) / (xp - a);
-        const isCont = Math.abs(lim - Number(m20.fVal)) < 1e-4;
-        if (isCont !== Boolean(m20.continuous)) throw new Error(`Seed ${seed} Q20 removable verdict`);
+        const fVal = Number(m20.fVal);
+        const xM = a - 1e-6;
+        const xP = a + 1e-6;
+        const lM = (xM * xM - (a + b) * xM + a * b) / (xM - a);
+        const lP = (xP * xP - (a + b) * xP + a * b) / (xP - a);
+        const isCont = Math.abs(lM - lP) < 1e-4 && Math.abs(lM - fVal) < 1e-4;
+        if (isCont !== Boolean(m20.continuous)) {
+          throw new Error(`Seed ${seed} Q20 removable verdict mismatch`);
+        }
+        if (!q20.prompt.includes(`${fVal}`)) {
+          throw new Error(`Seed ${seed} Q20 removable prompt missing fVal=${fVal}`);
+        }
+        const expectedWord = isCont ? 'liên tục tại' : 'gián đoạn tại';
+        if (!q20.solution.includes(expectedWord)) {
+          throw new Error(`Seed ${seed} Q20 removable solution conclusion mismatch`);
+        }
+      } else if (mode20 === 'radical_cont' || mode20 === 'radical_discont') {
+        const a = Number(m20.a);
+        const r = Number(m20.r);
+        const shift = Number(m20.shift);
+        if (a + shift <= 0) throw new Error(`Seed ${seed} Q20 radical domain violation`);
+        const xM = a - 1e-6;
+        const xP = a + 1e-6;
+        if (xM + shift < 0 || xP + shift < 0) throw new Error(`Seed ${seed} Q20 radical probe outside domain`);
+        const lM = (Math.sqrt(xM + shift) - r) / (xM - a);
+        const lP = (Math.sqrt(xP + shift) - r) / (xP - a);
+        const limMeta = Number(m20.limNum) / Number(m20.limDen);
+        const fMeta = Number(m20.fValNum) / Number(m20.fValDen);
+        if (Math.abs(lM - limMeta) > 1e-4 || Math.abs(lP - limMeta) > 1e-4) {
+          throw new Error(`Seed ${seed} Q20 radical limit meta mismatch`);
+        }
+        // Check rendered f(a) fraction in prompt matches metadata value exactly
+        const fBranchMatch = q20.prompt.match(/\\\\\s*\\frac\{(\d+)\}\{(\d+)\}\s*&\s*x\s*=/);
+        if (!fBranchMatch) {
+          throw new Error(`Seed ${seed} Q20 radical prompt missing f(a) fraction`);
+        }
+        const fRendered = Number(fBranchMatch[1]) / Number(fBranchMatch[2]);
+        if (Math.abs(fRendered - fMeta) > 1e-12) {
+          throw new Error(`Seed ${seed} Q20 radical metadata ${fMeta} != rendered ${fRendered}`);
+        }
+        const isCont = Math.abs(lM - lP) < 1e-4 && Math.abs(lM - fMeta) < 1e-4;
+        if (isCont !== Boolean(m20.continuous)) {
+          throw new Error(`Seed ${seed} Q20 radical verdict mismatch`);
+        }
+        const expectedWord = isCont ? 'liên tục tại' : 'gián đoạn tại';
+        if (!q20.solution.includes(expectedWord)) {
+          throw new Error(`Seed ${seed} Q20 radical solution conclusion mismatch`);
+        }
+      } else if (mode20 === 'piecewise_equal' || mode20 === 'piecewise_unequal') {
+        const a = Number(m20.a);
+        const fA = Number(m20.k1) * a + Number(m20.c1);
+        const lM = Number(m20.k1) * (a - 1e-7) + Number(m20.c1);
+        const lP = Number(m20.k2) * (a + 1e-7) + Number(m20.c2);
+        if (fA !== Number(m20.fVal)) throw new Error(`Seed ${seed} Q20 piecewise f(a) mismatch`);
+        const isCont = Math.abs(lM - lP) < 1e-4 && Math.abs(lM - fA) < 1e-4;
+        if (isCont !== Boolean(m20.continuous)) throw new Error(`Seed ${seed} Q20 piecewise verdict`);
+        const expectedWord = isCont ? 'liên tục tại' : 'gián đoạn tại';
+        if (!q20.solution.includes(expectedWord)) {
+          throw new Error(`Seed ${seed} Q20 piecewise solution conclusion mismatch`);
+        }
+      } else if (mode20 === 'param_lin') {
+        const a = Number(m20.a);
+        const k = Number(m20.k);
+        const c = Number(m20.c);
+        const mTrue = Number(m20.mTrue);
+        const fA = k * a + c;
+        const lM = k * (a - 1e-7) + c;
+        const lP = (a + 1e-7) + mTrue;
+        if (Math.abs(lM - fA) > 1e-4 || Math.abs(lP - fA) > 1e-4) {
+          throw new Error(`Seed ${seed} Q20 param_lin limit mismatch`);
+        }
+        if (Math.abs((a + (mTrue + 1)) - fA) < 1e-4) {
+          throw new Error(`Seed ${seed} Q20 param_lin non-unique solution`);
+        }
+        if (!q20.solution.includes(`m = ${mTrue}`)) {
+          throw new Error(`Seed ${seed} Q20 param_lin solution missing m = ${mTrue}`);
+        }
+      } else if (mode20 === 'param_quad') {
+        const a = Number(m20.a);
+        const r1 = Number(m20.r1);
+        const r2 = Number(m20.r2);
+        const bCoef = Number(m20.bCoef);
+        const cCoef = Number(m20.cCoef);
+        if (r1 === r2) throw new Error(`Seed ${seed} Q20 param_quad non-distinct roots`);
+        const xM = a - 1e-6;
+        const xP = a + 1e-6;
+        const lM = (xM * xM - a * a) / (xM - a);
+        const lP = (xP * xP - a * a) / (xP - a);
+        if (Math.abs(lM - lP) > 1e-4) throw new Error(`Seed ${seed} Q20 param_quad limits disagree`);
+        if (Math.abs(r1 * r1 + bCoef * r1 + cCoef - lM) > 1e-4) {
+          throw new Error(`Seed ${seed} Q20 param_quad r1 does not satisfy equation`);
+        }
+        if (Math.abs(r2 * r2 + bCoef * r2 + cCoef - lM) > 1e-4) {
+          throw new Error(`Seed ${seed} Q20 param_quad r2 does not satisfy equation`);
+        }
+        if (!q20.solution.includes(`m = ${r1}`) || !q20.solution.includes(`m = ${r2}`)) {
+          throw new Error(`Seed ${seed} Q20 param_quad solution missing roots`);
+        }
       } else if (mode20 === 'discontinuity_cond') {
+        const a = Number(m20.a);
+        const k = Number(m20.k);
+        const c = Number(m20.c);
+        const shift = Number(m20.shift);
         const m0 = Number(m20.m0);
-        if (m0 + Number(m20.shift) !== Number(m20.limVal)) throw new Error(`Seed ${seed} Q20 discontinuity m0`);
+        const lM = k * (a - 1e-7) + c;
+        const lP = k * (a + 1e-7) + c;
+        if (Math.abs(lM - (m0 + shift)) > 1e-4 || Math.abs(lP - (m0 + shift)) > 1e-4) {
+          throw new Error(`Seed ${seed} Q20 discontinuity_cond m0 wrong`);
+        }
+        if (Math.abs(((m0 + 1) + shift) - lM) < 1e-4) {
+          throw new Error(`Seed ${seed} Q20 discontinuity_cond non-unique m0`);
+        }
+        if (!q20.solution.includes(`m \\ne ${m0}`)) {
+          throw new Error(`Seed ${seed} Q20 discontinuity_cond solution missing m \\ne ${m0}`);
+        }
+      } else {
+        throw new Error(`Seed ${seed} Q20 unhandled mode: ${mode20}`);
       }
 
       // Q21: Raw independent 3D line-direction & plane-normal cross-product check

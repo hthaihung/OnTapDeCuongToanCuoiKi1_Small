@@ -244,7 +244,7 @@ export function generateQ20Essay(rng: Rng): ExamQuestion {
         `Tính đúng giới hạn $\\dfrac{1}{${denL}}$`,
         `So sánh và kết luận đúng (${isCont ? 'liên tục' : 'gián đoạn'})`,
       ],
-      { q20Mode: mode, a, r, shift, limNum: 1, limDen: denL, fValNum, fValDen: isCont ? denL : r, continuous: isCont }
+      { q20Mode: mode, a, r, shift, limNum: 1, limDen: denL, fValNum, fValDen: denL, continuous: isCont }
     );
   }
 
@@ -717,7 +717,7 @@ export function makeExpandedQ1ToQ12(
 ): ExamQuestion | null {
   if (num === '1') {
     const extra = pick(rng, [
-      { prompt: 'Công thức nào sau đây **SAI** với mọi góc xác định?', ok: '$\\cos 2x = 1 - 2\\cos^2 x$', bad: ['$\\sin 2x = 2\\sin x\\cos x$', '$\\cos 2x = 2\\cos^2 x - 1$', '$\\sin^2 x + \\cos^2 x = 1$'], sol: 'Đúng phải là $\\cos 2x = 2\\cos^2 x - 1 = 1 - 2\\sin^2 x$.' },
+      { prompt: 'Đẳng thức nào sau đây không phải là một hằng đẳng thức lượng giác?', ok: '$\\cos 2x = 1 - 2\\cos^2 x$', bad: ['$\\sin 2x = 2\\sin x\\cos x$', '$\\cos 2x = 2\\cos^2 x - 1$', '$\\sin^2 x + \\cos^2 x = 1$'], sol: 'Đúng phải là $\\cos 2x = 2\\cos^2 x - 1 = 1 - 2\\sin^2 x$.' },
       { prompt: 'Công thức nhân đôi của $\\tan 2x$ (khi xác định) là:', ok: '$\\dfrac{2\\tan x}{1 - \\tan^2 x}$', bad: ['$\\dfrac{2\\tan x}{1 + \\tan^2 x}$', '$\\dfrac{\\tan x}{1 - \\tan^2 x}$', '$\\dfrac{1 - \\tan^2 x}{2\\tan x}$'], sol: 'Công thức nhân đôi: $\\tan 2x = \\dfrac{2\\tan x}{1 - \\tan^2 x}$.' },
     ]);
     return { id: 'var-q1', number: '1', part: 1, kind: 'mcq', topicId: 'trig', maxScore: 0.25, prompt: extra.prompt, choices: makeMcq4(rng, extra.ok, extra.bad, 'xq1'), solution: extra.sol };

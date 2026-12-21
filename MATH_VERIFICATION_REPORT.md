@@ -162,3 +162,15 @@ npm.cmd run dev           # Chạy server phát triển tại http://localhost:5
     - Đạt đủ số chế độ: Q15 ≥ 6 modes, Q16 = 4, Q17 = 7, Q18 = 3, Q20 = 10, Q21 = 8 templates, Q14 ≥ 10 truth patterns.
   - **Build:** `npm.cmd run build` thành công (**0 lỗi TypeScript**).
 - **Giới hạn còn lại:** Chưa có 2 tệp gốc 210 câu (`.docx`/`.pdf`) nên không tự tạo đề gốc; kiểm chứng 10.000 đề là bằng chứng thực nghiệm độ tin cậy cao trong miền tham số đã thiết kế.
+
+---
+
+## 9. Bản vá tối thiểu cuối (BUG-17, BUG-18, BUG-19 — sau commit `80193d1`)
+
+- **BUG-17 (`src/math/examExpansion.ts`, Câu 1):** Đổi câu hỏi sai lượng từ `"Công thức nào sau đây **SAI** với mọi góc xác định?"` thành `"Đẳng thức nào sau đây không phải là một hằng đẳng thức lượng giác?"` (vì $\cos 2x = 1 - 2\cos^2 x$ vẫn đúng tại $x = \pi/4$). Đã rà toàn bộ `src/math/*.ts` và `src/data/*.ts`: không còn câu hỏi dạng `"sai với mọi"`.
+- **BUG-18 (`src/math/examExpansion.ts`, Câu 20 `radical_cont` / `radical_discont`):** Sửa `fValDen: denL` (`= 2*r`) để giá trị nội bộ `fValNum / fValDen = 2 / (2r) = 1/r` khớp tuyệt đối với biểu thức hiển thị `fValTex`. Hồi quy seed 15 xác nhận `f(4) = 1/4`, `lim = 1/8`, `continuous = false`, kết luận `"gián đoạn"`.
+- **BUG-19 (`src/math/__tests__/independentVerify.test.ts`):** Mở rộng kiểm chứng độc lập cho **đủ cả 10/10 chế độ Câu 20** (tự ném lỗi nếu có chế độ chưa kiểm tra), đối chiếu miền xác định, `f(a)`, giới hạn trái/phải bằng sai phân số (`a ± 1e-6`/`1e-7`), kết luận liên tục/gián đoạn, nghiệm tham số và sự khớp nhau giữa đề bài hiển thị, metadata và lời giải. Không gọi lại hàm giải production.
+- **Kết quả kiểm tra:**
+  - `npm.cmd run test`: **26/26 tests PASS** (gồm regression BUG-17, BUG-18 seed 15, và kiểm chứng 10.000 đề biến thể).
+  - `npm.cmd run build`: `tsc -b && vite build` thành công (**0 lỗi TypeScript**).
+- **Phạm vi kiểm chứng thực tế:** Kiểm chứng độc lập bao phủ Q13d, Q15 (lưới hữu tỉ), Q16, Q17 (mô phỏng bước), Q18 (bất đẳng thức tam giác & tỉ số), Q19 (cận `linear`), Q20 (đủ 10 chế độ), Q21 (vectơ chỉ phương & pháp tuyến 3D) trên mẫu 10.000 đề sinh với seed `1..10000`; các câu lý thuyết MCQ cố định được kiểm tra cấu trúc 4 lựa chọn khác nhau + 1 đáp án đúng và đối chiếu thủ công. Không coi kiểm chứng mẫu hữu hạn là chứng minh hình thức cho mọi trường hợp ngoài miền tham số.

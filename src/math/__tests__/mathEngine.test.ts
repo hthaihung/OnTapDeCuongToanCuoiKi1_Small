@@ -132,6 +132,30 @@ describe('BUG-04: Expression Parser Precedence & Safety (Zero eval)', () => {
     // Concrete Q14 geometry T/F must no longer be stuck on a single T,F,T,T pattern
     expect(q14Patterns.size).toBeGreaterThanOrEqual(8);
   });
+
+  it('BUG-17: Q1 uses valid identity wording instead of universal-false quantifier', () => {
+    let sawIdentityPrompt = false;
+    for (let s = 1; s <= 100; s++) {
+      const q1 = generateVariantExam(s)[0];
+      expect(q1.prompt).not.toMatch(/SAI.*với mọi|sai với mọi/i);
+      if (q1.prompt.includes('không phải là một hằng đẳng thức lượng giác')) {
+        sawIdentityPrompt = true;
+      }
+    }
+    expect(sawIdentityPrompt).toBe(true);
+  });
+
+  it('BUG-18: Q20 radical_discont seed 15 metadata agrees with rendered f(4)=1/4 and limit=1/8', () => {
+    const q20 = generateVariantExam(15)[19];
+    const m = q20.meta!;
+    expect(m.q20Mode).toBe('radical_discont');
+    expect(m.a).toBe(4);
+    expect(Number(m.fValNum) / Number(m.fValDen)).toBeCloseTo(0.25, 12);
+    expect(Number(m.limNum) / Number(m.limDen)).toBeCloseTo(0.125, 12);
+    expect(m.continuous).toBe(false);
+    expect(q20.prompt).toContain('\\frac{1}{4}');
+    expect(q20.solution).toContain('gián đoạn');
+  });
 });
 
 describe('BUG-03 & BUG-09: Strict Typed Grading & Independent Pair Parsing', () => {
