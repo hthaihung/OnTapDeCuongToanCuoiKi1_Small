@@ -9,6 +9,7 @@ import {
   Library,
   Moon,
   Sun,
+  Target,
 } from 'lucide-react';
 import { NavTab } from '../types';
 
@@ -23,12 +24,13 @@ interface TopNavProps {
   examActive: boolean;
 }
 
-const NAV_ITEMS: { id: NavTab; label: string; Icon: React.FC<{ size?: number }> }[] = [
-  { id: 'hom-nay', label: 'Hôm nay', Icon: Home },
-  { id: 'ngan-hang', label: 'Ngân hàng', Icon: Library },
-  { id: 'chuyen-de', label: 'Chuyên đề', Icon: BookOpen },
-  { id: 'thi-thu', label: 'Thi thử', Icon: ClipboardCheck },
-  { id: 'so-loi', label: 'Sổ lỗi', Icon: AlertCircle },
+const NAV_ITEMS: { id: NavTab; label: string; Icon: React.FC<{ size?: number }>; mobile?: boolean }[] = [
+  { id: 'hom-nay', label: 'Hôm nay', Icon: Home, mobile: true },
+  { id: 'trong-tam', label: 'Trọng tâm', Icon: Target, mobile: false },
+  { id: 'ngan-hang', label: 'Ngân hàng', Icon: Library, mobile: true },
+  { id: 'chuyen-de', label: 'Chuyên đề', Icon: BookOpen, mobile: true },
+  { id: 'thi-thu', label: 'Thi thử', Icon: ClipboardCheck, mobile: true },
+  { id: 'so-loi', label: 'Sổ lỗi', Icon: AlertCircle, mobile: true },
 ];
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -116,7 +118,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       </header>
 
       <nav className="mobile-nav" aria-label="Điều hướng di động">
-        {NAV_ITEMS.map(({ id, label, Icon }) => (
+        {NAV_ITEMS.filter((it) => it.mobile).map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"

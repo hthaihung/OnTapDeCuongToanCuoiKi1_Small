@@ -10,6 +10,7 @@ import { ProvenanceBadge } from '../components/Badge';
 import { MathText } from '../components/MathText';
 import { SafeBankContent } from '../components/SafeBankContent';
 import { Geometry3DVisualizer } from '../components/visuals/Geometry3DVisualizer';
+import { fetchBankJson, isBankRecordArray } from '../utils/bankFetch';
 
 interface ExamViewProps {
   state: AppState;
@@ -110,11 +111,11 @@ export const ExamView: React.FC<ExamViewProps> = ({
   const fetchShardRecords = async (shards: ('exam101' | 'exam102' | 'word' | 'pdf')[]): Promise<BankRecord[]> => {
     const out: BankRecord[] = [];
     for (const s of shards) {
-      const res = await fetch(`/bank-data/${s}.json`);
-      if (!res.ok) {
-        throw new Error(`Không tải được dữ liệu ngân hàng cục bộ (/bank-data/${s}.json).`);
-      }
-      const data = (await res.json()) as BankRecord[];
+      const data = await fetchBankJson<BankRecord[]>(
+        `/bank-data/${s}.json`,
+        `dữ liệu đề (${s}.json)`,
+        (d): d is BankRecord[] => isBankRecordArray(d)
+      );
       out.push(...data);
     }
     return out;
@@ -143,7 +144,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
         notice = built.notice;
       } catch (err) {
         setBankLoadError(
-          `${err instanceof Error ? err.message : 'Không tải được dữ liệu đề gốc.'} Để làm Đề ${kind === 'exam101' ? '101' : '102'} thật, hãy chạy ứng dụng cục bộ có thư mục .local-bank (hoặc nạp nguồn HTML tại tab Ngân hàng). Ứng dụng KHÔNG tự thay bằng đề sinh ngẫu nhiên.`
+          `${err instanceof Error ? err.message : 'Không tải được dữ liệu đề gốc.'} Nếu đang dùng bản triển khai Cloudflare Pages, hãy build bằng "npm run build:cloudflare" để kèm thư mục bank-data/ và bank-media/ (hoặc chạy cục bộ có .local-bank). Ứng dụng KHÔNG tự thay bằng đề sinh ngẫu nhiên.`
         );
         return;
       } finally {
@@ -163,7 +164,7 @@ export const ExamView: React.FC<ExamViewProps> = ({
         notice = built.notice;
       } catch (err) {
         setBankLoadError(
-          `${err instanceof Error ? err.message : 'Không tải được dữ liệu ngân hàng đề gốc.'} Để sinh đề thật từ ngân hàng gốc, hãy chạy ứng dụng cục bộ có thư mục .local-bank. Ứng dụng KHÔNG tự thay bằng Đề A hoặc đề sinh ngẫu nhiên.`
+          `${err instanceof Error ? err.message : 'Không tải được dữ liệu ngân hàng đề gốc.'} Nếu đang dùng bản triển khai Cloudflare Pages, hãy build bằng "npm run build:cloudflare" để kèm thư mục bank-data/ và bank-media/ (hoặc chạy cục bộ có .local-bank). Ứng dụng KHÔNG tự thay bằng Đề A hoặc đề sinh ngẫu nhiên.`
         );
         return;
       } finally {

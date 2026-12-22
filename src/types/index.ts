@@ -1,7 +1,7 @@
 import { AnswerSpec } from '../math/grading';
 import { BankOrigin, BankPromptPart, BankQuestionProgress, VerificationStatus } from './bank';
 
-export type NavTab = 'hom-nay' | 'ngan-hang' | 'chuyen-de' | 'thi-thu' | 'so-loi';
+export type NavTab = 'hom-nay' | 'trong-tam' | 'ngan-hang' | 'chuyen-de' | 'thi-thu' | 'so-loi';
 
 export type TrackId = 'tu-dau' | 'on-gap' | 'thi-thu';
 

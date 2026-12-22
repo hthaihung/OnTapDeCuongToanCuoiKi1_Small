@@ -24,6 +24,7 @@ import {
 import { ErrorTag, TopicId } from '../types';
 import { SafeBankContent } from '../components/SafeBankContent';
 import { canPenalizeBankRecord, isAutoGradableBankRecord } from '../math/bankEligibility';
+import { fetchBankJson, isBankManifest, isBankRecordArray } from '../utils/bankFetch';
 import { parseBankHtmlLocally } from '../utils/htmlBankParser';
 
 interface BankViewProps {
@@ -105,17 +106,21 @@ export const BankView: React.FC<BankViewProps> = ({
       setLoading(true);
       setLoadError(null);
       try {
-        const res = await fetch('/bank-data/manifest.json');
-        if (!res.ok) throw new Error('Không tìm thấy dữ liệu ngân hàng cục bộ.');
-        const mf = (await res.json()) as BankManifest;
+        const mf = await fetchBankJson<BankManifest>(
+          '/bank-data/manifest.json',
+          'danh mục ngân hàng đề gốc (manifest.json)',
+          (d): d is BankManifest => isBankManifest(d)
+        );
         if (!active) return;
         setManifest(mf);
         const loaded = await Promise.all(
-          mf.shards.map(async (s) => {
-            const sr = await fetch(s.file);
-            if (!sr.ok) throw new Error(`Không tải được shard ${s.id}`);
-            return (await sr.json()) as BankRecord[];
-          })
+          mf.shards.map((s) =>
+            fetchBankJson<BankRecord[]>(
+              s.file,
+              `dữ liệu ${s.label || s.id}`,
+              (d): d is BankRecord[] => isBankRecordArray(d)
+            )
+          )
         );
         if (!active) return;
         const flat = loaded.flat();
@@ -123,7 +128,7 @@ export const BankView: React.FC<BankViewProps> = ({
         setSelectedId((prev) => prev || lastBankQuestionId || flat[0]?.id || null);
       } catch (err) {
         if (!active) return;
-        setLoadError(err instanceof Error ? err.message : 'Chưa có dữ liệu ngân hàng.');
+        setLoadError(err instanceof Error ? err.message : 'Chưa có dữ liệu ngân hàng đề gốc.');
       } finally {
         if (active) setLoading(false);
       }
@@ -291,7 +296,7 @@ export const BankView: React.FC<BankViewProps> = ({
         <div className="callout callout-warn">
           <p>{loadError}</p>
           <p className="text-sm muted" style={{ marginTop: 6 }}>
-            Dữ liệu gốc không được đưa lên kho công khai để bảo mật. Em có thể chọn tệp HTML nguồn trực tiếp trên máy (xử lý hoàn toàn cục bộ, không gửi lên mạng):
+            Nếu đang mở bản triển khai Cloudflare Pages, hãy đảm bảo bản deploy được tạo bằng <code>npm run build:cloudflare</code> (có đủ thư mục <code>bank-data/</code> và <code>bank-media/</code>) và đã đăng nhập Cloudflare Access nếu bật bảo vệ. Khi dùng trên máy cá nhân, em cũng có thể nạp trực tiếp tệp HTML nguồn (chỉ xử lý cục bộ, không gửi lên mạng):
           </p>
         </div>
         <label className="btn btn-primary" style={{ alignSelf: 'flex-start', cursor: 'pointer' }}>

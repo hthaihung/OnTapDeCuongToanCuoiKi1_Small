@@ -9,6 +9,7 @@ import { HomeView } from './views/HomeView';
 import { TopicsView } from './views/TopicsView';
 
 const BankView = lazy(() => import('./views/BankView'));
+const FinalFocusView = lazy(() => import('./views/FinalFocusView'));
 
 export const App: React.FC = () => {
   const store = useAppStore();
@@ -41,9 +42,25 @@ export const App: React.FC = () => {
             onOpenTopic={store.openTopic}
             onStartExamTab={() => store.setTab('thi-thu')}
             onOpenBankTab={() => store.setTab('ngan-hang')}
+            onOpenFocusTab={() => store.setTab('trong-tam')}
             onOpenErrorTab={() => store.setTab('so-loi')}
             onAddStudyMinutes={store.addStudyMinutes}
           />
+        )}
+
+        {state.lastVisited.tab === 'trong-tam' && (
+          <Suspense
+            fallback={
+              <section className="card">
+                <p className="muted">Đang mở mục Trọng tâm thi cuối kỳ...</p>
+              </section>
+            }
+          >
+            <FinalFocusView
+              onOpenBankTab={() => store.setTab('ngan-hang')}
+              onOpenTopic={store.openTopic}
+            />
+          </Suspense>
         )}
 
         {state.lastVisited.tab === 'ngan-hang' && (
@@ -69,6 +86,7 @@ export const App: React.FC = () => {
           <TopicsView
             state={state}
             onSelectTopic={store.openTopic}
+            onOpenFocusTab={() => store.setTab('trong-tam')}
             onToggleFocus={store.toggleFocusMode}
             onMarkDrillDone={store.markDrillCompleted}
             onPracticeAttempt={store.recordPracticeAttempt}

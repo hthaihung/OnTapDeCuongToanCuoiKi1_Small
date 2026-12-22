@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:cloudflare": "node scripts/build-cloudflare.mjs",
+    "verify:deploy": "node scripts/verify-deployment.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "verify:math": "vitest run src/math/__tests__/independentVerify.test.ts",

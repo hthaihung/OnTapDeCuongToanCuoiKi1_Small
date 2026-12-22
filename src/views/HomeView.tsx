@@ -22,6 +22,7 @@ interface HomeViewProps {
   onOpenTopic: (id: TopicId) => void;
   onStartExamTab: () => void;
   onOpenBankTab: () => void;
+  onOpenFocusTab: () => void;
   onOpenErrorTab: () => void;
   onAddStudyMinutes: (minutes: number) => void;
 }
@@ -39,6 +40,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenTopic,
   onStartExamTab,
   onOpenBankTab,
+  onOpenFocusTab,
   onOpenErrorTab,
   onAddStudyMinutes,
 }) => {
@@ -135,6 +137,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
             <button type="button" className="btn btn-secondary btn-lg" onClick={onStartExamTab}>
               Thi thử 90 phút
+            </button>
+            <button type="button" className="btn btn-secondary btn-lg" onClick={onOpenFocusTab}>
+              Trọng tâm thi cuối kỳ
             </button>
             <button type="button" className="btn btn-secondary btn-lg" onClick={onOpenBankTab}>
               Ngân hàng đề gốc

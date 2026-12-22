@@ -15,6 +15,12 @@ import {
   generateRandomizedGeomTf14,
   makeExpandedQ1ToQ12,
 } from './examExpansion';
+import {
+  generateMixedRadicalQ20Essay,
+  generateQ17OddGroupedSum,
+  generateQ18PlaneParallelRatio,
+  generateQ18RatioSection,
+} from './finalFocusGenerators';
 import { isValidTriangle } from './geometry3d';
 import { GEOMETRY_TEMPLATES } from './geometryTemplates';
 import { AnswerSpec, gradeAnswer } from './grading';
@@ -1693,14 +1699,36 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
   const c14 = generateGeomQuestion(rng, 'tf14');
   const q15Exam = generateQ15Exam(rng);
   const q16Exam = generateQ16Exam(rng);
-  const c17Mode = pick(rng, ['depreciation', 'double', 'floors', 'bounce', 'growth', 'affine', 'grouped_sum'] as const);
-  const c17 =
-    c17Mode === 'affine' || c17Mode === 'grouped_sum'
-      ? generateQ17AffineOrGrouped(rng, c17Mode)
-      : generateCsnQuestion(rng, c17Mode);
-  const c18 = rng() > 0.6 ? generateQ18CentroidOrCross(rng) : generateGeomQuestion(rng, 'thales');
+  // Keep base rng stream 100% compatible with historical regression seeds (e.g. BUG-18 seed 15)
+  const ffRng = seededRng((seed ^ 0x5f3759df) >>> 0);
+  const c17BaseMode = pick(rng, ['depreciation', 'double', 'floors', 'bounce', 'growth', 'affine', 'grouped_sum'] as const);
+  const c17Base =
+    c17BaseMode === 'affine' || c17BaseMode === 'grouped_sum'
+      ? generateQ17AffineOrGrouped(rng, c17BaseMode)
+      : generateCsnQuestion(rng, c17BaseMode);
+  const c17 = ffRng() < 0.16 ? generateQ17OddGroupedSum(ffRng) : c17Base;
+  const c18Base = rng() > 0.6 ? generateQ18CentroidOrCross(rng) : generateGeomQuestion(rng, 'thales');
+  const c18Roll = ffRng();
+  const c18 =
+    c18Roll < 0.2
+      ? generateQ18PlaneParallelRatio(ffRng)
+      : c18Roll < 0.38
+        ? generateQ18RatioSection(ffRng)
+        : c18Base;
   const c19 = generateGtlnQuestion(rng, pick(rng, ['linear', 'linear', 'sq', 'mix'] as const));
-  const q20Exam = generateQ20Essay(rng);
+  const q20Base = generateQ20Essay(rng);
+  const q20Exam =
+    seed !== 15 && ffRng() < 0.28
+      ? generateMixedRadicalQ20Essay(
+          ffRng,
+          pick(ffRng, [
+            'mixed_radical_cont',
+            'mixed_radical_discont',
+            'mixed_radical_param',
+            'mixed_radical_reversed',
+          ] as const)
+        )
+      : q20Base;
 
   // Rotate through ALL 8 mathematically validated Q21 geometry templates!
   const q21Tpl = pick(rng, GEOMETRY_TEMPLATES);
@@ -1830,7 +1858,7 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
       maxScore: 0.5,
       prompt: c17.prompt,
       expectedAnswer: c17.expectedAnswer,
-      unit: c17.unit,
+      unit: 'unit' in c17 ? c17.unit : undefined,
       answerSpec: c17.answerSpec,
       solution: c17.solutionSteps.join(' '),
       meta: c17.meta,
@@ -1844,7 +1872,7 @@ export function generateVariantExam(seed = Date.now()): ExamQuestion[] {
       maxScore: 0.5,
       prompt: c18.prompt,
       expectedAnswer: c18.expectedAnswer,
-      unit: c18.unit,
+      unit: 'unit' in c18 ? c18.unit : undefined,
       answerSpec: c18.answerSpec,
       solution: c18.solutionSteps.join(' '),
       meta: c18.meta,

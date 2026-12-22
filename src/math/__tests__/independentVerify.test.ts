@@ -266,6 +266,15 @@ describe('Truly Independent Verification (10,000 Exams)', () => {
         const t2 = Number(m17.t2);
         const ratio = t2 / t1;
         if (Math.abs(t2 * ratio - Number(q17.expectedAnswer)) > 1e-9) throw new Error(`Seed ${seed} Q17 grouped`);
+      } else if (mode17 === 'odd_grouped_sum') {
+        const sFirst3 = Number(m17.sFirst3);
+        const sLast3 = Number(m17.sLast3);
+        const q = Math.cbrt(sLast3 / sFirst3);
+        const u1 = sFirst3 / (1 + q + q * q);
+        const expectedOdd = u1 + u1 * q * q + u1 * Math.pow(q, 4);
+        if (Math.abs(expectedOdd - Number(q17.expectedAnswer)) > 1e-6) {
+          throw new Error(`Seed ${seed} Q17 odd_grouped_sum mismatch`);
+        }
       }
 
       // Q18: Independent triangle & ratio check
@@ -282,6 +291,57 @@ describe('Truly Independent Verification (10,000 Exams)', () => {
         if (!triValid(Number(m18.AB), Number(m18.BC), Number(m18.CA))) throw new Error(`Seed ${seed} Q18 cross tri`);
         const expected = ((Number(m18.AB) + Number(m18.BC) + Number(m18.CA)) * Number(m18.p)) / Number(m18.q);
         if (Math.abs(expected - Number(q18.expectedAnswer)) > 1e-9) throw new Error(`Seed ${seed} Q18 cross perim`);
+      } else if (mode18 === 'plane_parallel_ratio' || mode18 === 'ratio_type1') {
+        // Raw 3D plane-line intersection on skewed parallelogram base & non-perpendicular apex
+        const r = Number(m18.p) / Number(m18.q);
+        const S: [number, number, number] = [0.7, 1.1, 3.3];
+        const A: [number, number, number] = [0, 0, 0];
+        const B: [number, number, number] = [2.4, 0.3, 0];
+        const D: [number, number, number] = [0.8, 1.9, 0];
+        const C: [number, number, number] = [B[0] + D[0], B[1] + D[1], 0];
+        const O: [number, number, number] = [C[0] / 2, C[1] / 2, 0];
+        const lerp = (u: [number, number, number], v: [number, number, number], t: number): [number, number, number] =>
+          [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1]), u[2] + t * (v[2] - u[2])];
+        const sub = (u: [number, number, number], v: [number, number, number]): [number, number, number] =>
+          [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+        const dot = (u: [number, number, number], v: [number, number, number]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        const cross3 = (u: [number, number, number], v: [number, number, number]): [number, number, number] =>
+          [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const M = lerp(S, B, r);
+        const N = lerp(S, D, r);
+        const n = cross3(sub(M, A), sub(N, A));
+        const basePt = mode18 === 'plane_parallel_ratio' ? O : A;
+        const dSC = sub(C, S);
+        const tHit = dot(sub(basePt, S), n) / dot(dSC, n);
+        const expected = Number(m18.ansN) / Number(m18.ansD);
+        if (Math.abs(tHit - expected) > 1e-9) {
+          throw new Error(`Seed ${seed} Q18 ${mode18} 3D mismatch (${tHit} vs ${expected})`);
+        }
+      } else if (mode18 === 'ratio_type2') {
+        const s = Number(m18.p) / Number(m18.q);
+        const S: [number, number, number] = [0.7, 1.1, 3.3];
+        const A: [number, number, number] = [0, 0, 0];
+        const B: [number, number, number] = [2.4, 0.3, 0];
+        const D: [number, number, number] = [0.8, 1.9, 0];
+        const C: [number, number, number] = [B[0] + D[0], B[1] + D[1], 0];
+        const O: [number, number, number] = [C[0] / 2, C[1] / 2, 0];
+        const lerp = (u: [number, number, number], v: [number, number, number], t: number): [number, number, number] =>
+          [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1]), u[2] + t * (v[2] - u[2])];
+        const sub = (u: [number, number, number], v: [number, number, number]): [number, number, number] =>
+          [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+        const dot = (u: [number, number, number], v: [number, number, number]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        const cross3 = (u: [number, number, number], v: [number, number, number]): [number, number, number] =>
+          [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const M = lerp(A, B, 0.5);
+        const N = lerp(A, D, 0.5);
+        const P = lerp(S, O, s);
+        const n = cross3(sub(N, M), sub(P, M));
+        const dSC = sub(C, S);
+        const tHit = dot(sub(M, S), n) / dot(dSC, n);
+        const expected = Number(m18.ansN) / Number(m18.ansD);
+        if (Math.abs(tHit - expected) > 1e-9) {
+          throw new Error(`Seed ${seed} Q18 ratio_type2 3D mismatch (${tHit} vs ${expected})`);
+        }
       }
 
       // Q19: Independent extrema verification
@@ -434,6 +494,49 @@ describe('Truly Independent Verification (10,000 Exams)', () => {
         if (!q20.solution.includes(`m \\ne ${m0}`)) {
           throw new Error(`Seed ${seed} Q20 discontinuity_cond solution missing m \\ne ${m0}`);
         }
+      } else if (
+        mode20 === 'mixed_radical_cont' ||
+        mode20 === 'mixed_radical_discont' ||
+        mode20 === 'mixed_radical_param' ||
+        mode20 === 'mixed_radical_reversed'
+      ) {
+        const x0 = Number(m20.x0);
+        const k = Number(m20.k);
+        const a = Number(m20.a);
+        const b = Number(m20.b);
+        const c = Number(m20.c);
+        const d = Number(m20.d);
+        const ord = String(m20.order);
+        const evalRad = (x: number) => {
+          const t1 = ord === 'sq_cu' ? Math.sqrt(a * x + b) : Math.cbrt(a * x + b);
+          const t2 = ord === 'sq_cu' ? Math.cbrt(c * x + d) : Math.sqrt(c * x + d);
+          return (t1 - t2) / (x - x0);
+        };
+        const r1AtX0 = ord === 'sq_cu' ? Math.sqrt(a * x0 + b) : Math.cbrt(a * x0 + b);
+        const r2AtX0 = ord === 'sq_cu' ? Math.cbrt(c * x0 + d) : Math.sqrt(c * x0 + d);
+        if (Math.abs(r1AtX0 - k) > 1e-9 || Math.abs(r2AtX0 - k) > 1e-9) {
+          throw new Error(`Seed ${seed} Q20 ${mode20} missing constant k mismatch`);
+        }
+        const limMeta = Number(m20.limNum) / Number(m20.limDen);
+        const probeM = evalRad(x0 - 1e-6);
+        const probeP = evalRad(x0 + 1e-6);
+        if (Math.abs(probeM - limMeta) > 1e-4 || Math.abs(probeP - limMeta) > 1e-4) {
+          throw new Error(`Seed ${seed} Q20 ${mode20} numeric probe mismatch (${probeM}, ${probeP} vs ${limMeta})`);
+        }
+        if (String(m20.taskType) === 'param') {
+          const p = Number(m20.paramCoef);
+          const q = Number(m20.paramConst);
+          const mAns = Number(m20.paramAnsNum) / Number(m20.paramAnsDen);
+          if (Math.abs(p * mAns + q - limMeta) > 1e-9) {
+            throw new Error(`Seed ${seed} Q20 ${mode20} param root wrong`);
+          }
+        } else {
+          const fMeta = Number(m20.fValNum) / Number(m20.fValDen);
+          const isCont = Math.abs(fMeta - limMeta) < 1e-9;
+          if (isCont !== Boolean(m20.continuous)) {
+            throw new Error(`Seed ${seed} Q20 ${mode20} continuity verdict mismatch`);
+          }
+        }
       } else {
         throw new Error(`Seed ${seed} Q20 unhandled mode: ${mode20}`);
       }
@@ -463,9 +566,9 @@ describe('Truly Independent Verification (10,000 Exams)', () => {
     // Assert full coverage of all expanded modes
     expect(q15Modes.size).toBeGreaterThanOrEqual(6);
     expect(q16Modes.size).toBe(4);
-    expect(q17Modes.size).toBe(7);
-    expect(q18Modes.size).toBe(3);
-    expect(q20Modes.size).toBe(10);
+    expect(q17Modes.size).toBe(8);
+    expect(q18Modes.size).toBe(6);
+    expect(q20Modes.size).toBe(14);
     expect(q21Templates.size).toBe(10);
     expect(q14Patterns.size).toBeGreaterThanOrEqual(10);
     expect(q13TruthStats.a).toBeGreaterThan(3000);

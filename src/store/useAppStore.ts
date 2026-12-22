@@ -70,7 +70,7 @@ export function sanitizeState(raw: unknown): AppState {
   const base = createInitialState();
   if (!isPlainObject(raw)) return base;
 
-  const validTabs: NavTab[] = ['hom-nay', 'ngan-hang', 'chuyen-de', 'thi-thu', 'so-loi'];
+  const validTabs: NavTab[] = ['hom-nay', 'trong-tam', 'ngan-hang', 'chuyen-de', 'thi-thu', 'so-loi'];
   const validTopics: TopicId[] = ['csc', 'gtln', 'lim_cont', 'geom', 'trig', 'csn'];
   const validTracks: TrackId[] = ['tu-dau', 'on-gap', 'thi-thu'];
   const validBankStatuses: BankProgressStatus[] = ['unseen', 'done', 'wrong', 'review', 'mastered'];

@@ -17,6 +17,7 @@ import { TrigRootsVisualizer } from '../components/visuals/TrigRootsVisualizer';
 interface TopicsViewProps {
   state: AppState;
   onSelectTopic: (id: TopicId) => void;
+  onOpenFocusTab: () => void;
   onToggleFocus: () => void;
   onMarkDrillDone: (topicId: TopicId, drillId: string) => void;
   onPracticeAttempt: (payload: {
@@ -145,6 +146,7 @@ const FixedDrillItem: React.FC<{
 export const TopicsView: React.FC<TopicsViewProps> = ({
   state,
   onSelectTopic,
+  onOpenFocusTab,
   onToggleFocus,
   onMarkDrillDone,
   onPracticeAttempt,
@@ -261,6 +263,7 @@ export const TopicsView: React.FC<TopicsViewProps> = ({
               <button type="button" className={`btn btn-sm ${lesson.id === 'gtln' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => onSelectTopic('gtln')}>Câu 19</button>
               <button type="button" className={`btn btn-sm ${lesson.id === 'lim_cont' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => onSelectTopic('lim_cont')}>Câu 20</button>
               <button type="button" className={`btn btn-sm ${lesson.id === 'geom' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => onSelectTopic('geom')}>Câu 21a/b</button>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={onOpenFocusTab}>Trọng tâm mới</button>
             </div>
           </div>
 
